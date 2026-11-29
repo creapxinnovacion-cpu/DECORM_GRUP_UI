@@ -22,6 +22,10 @@ import {
   Kanban,
   LayoutGrid,
   GripVertical,
+  CheckCheck,
+  Archive,
+  RotateCcw,
+  CheckCircle2,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { Badge } from '../components/Badge';
@@ -46,6 +50,20 @@ export function PuertasView() {
 
   // Modo de vista: 'kanban' (Drag & Drop) o 'grid'
   const [viewMode, setViewMode] = useState('kanban');
+
+  // Control de Sprint y Entregas Archivadas (Estilo Trello)
+  const [archivedSprintSkus, setArchivedSprintSkus] = useState(() => {
+    try {
+      const stored = localStorage.getItem('decorm_puertas_sprint_archivadas');
+      return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+      return [];
+    }
+  });
+  const [showArchivedInKanban, setShowArchivedInKanban] = useState(false);
+  const [filterSprint, setFilterSprint] = useState('todos'); // 'todos', 'activas', 'archivadas'
+  const [showSprintModal, setShowSprintModal] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
 
   // Drag & Drop State
   const [draggingSku, setDraggingSku] = useState(null);
@@ -99,6 +117,41 @@ export function PuertasView() {
     fetchPuertas();
   }, []);
 
+  // Persistir SKUs archivados del sprint en localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem('decorm_puertas_sprint_archivadas', JSON.stringify(archivedSprintSkus));
+    } catch (e) {
+      console.error('Error guardando sprint archivadas:', e);
+    }
+  }, [archivedSprintSkus]);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleCerrarSprintEntregas = () => {
+    const entregadasActuales = puertas.filter(
+      (p) => (p.estado || '').toLowerCase() === 'entregada' && !archivedSprintSkus.includes(p.sku_puerta)
+    );
+
+    if (entregadasActuales.length === 0) {
+      alert('No hay puertas en estado "Entregada" pendientes de cerrar en este sprint.');
+      return;
+    }
+
+    const nuevosSkus = entregadasActuales.map((p) => p.sku_puerta);
+    setArchivedSprintSkus((prev) => Array.from(new Set([...prev, ...nuevosSkus])));
+    setShowSprintModal(false);
+    showToast(`✔ Sprint cerrado: ${nuevosSkus.length} puertas completadas y archivadas del tablero.`);
+  };
+
+  const handleUnarchivePuerta = (sku_puerta) => {
+    setArchivedSprintSkus((prev) => prev.filter((s) => s !== sku_puerta));
+    showToast(`✔ Puerta ${sku_puerta} devuelta al tablero Kanban.`);
+  };
+
   const toggleExpand = (sku) => {
     setExpandedCards((prev) => ({
       ...prev,
@@ -110,6 +163,12 @@ export function PuertasView() {
   const handleQuickStatusChange = async (sku_puerta, nuevoEstado) => {
     if (!sku_puerta || !nuevoEstado) return;
     setUpdatingSku(sku_puerta);
+
+    // Al editar o mover de estado, desarchivar automáticamente para que vuelva al tablero
+    if (archivedSprintSkus.includes(sku_puerta)) {
+      setArchivedSprintSkus((prev) => prev.filter((s) => s !== sku_puerta));
+    }
+
     // Optimistic update
     setPuertas((prev) =>
       prev.map((p) => (p.sku_puerta === sku_puerta ? { ...p, estado: nuevoEstado } : p))
@@ -117,6 +176,7 @@ export function PuertasView() {
 
     try {
       await api.updatePuerta(sku_puerta, { estado: nuevoEstado });
+      showToast(`✔ Estado de ${sku_puerta} actualizado a "${nuevoEstado}".`);
     } catch (err) {
       console.error('Error al actualizar estado:', err);
       alert('No se pudo guardar el estado en Sheets: ' + err.message);
@@ -204,9 +264,15 @@ export function PuertasView() {
     setSavingEdit(true);
     try {
       await api.updatePuerta(editingPuerta.sku_puerta, editFormData);
+      
+      // Si se editó el estado o datos de una puerta archivada, desarchivarla si el usuario cambió el estado
+      if (editFormData.estado && editFormData.estado.toLowerCase() !== 'entregada') {
+        setArchivedSprintSkus((prev) => prev.filter((s) => s !== editingPuerta.sku_puerta));
+      }
+
       setEditingPuerta(null);
       fetchPuertas();
-      alert('Especificaciones de la puerta actualizadas con éxito.');
+      showToast(`✔ Especificaciones de ${editingPuerta.sku_puerta} actualizadas.`);
     } catch (err) {
       alert('Error al actualizar puerta: ' + err.message);
     } finally {
@@ -287,6 +353,13 @@ export function PuertasView() {
       filterTaller === 'Todos' ||
       (p.taller || '').toLowerCase().includes(filterTaller.toLowerCase());
 
+    // En vista Cuadrícula, filtro de Sprint:
+    if (viewMode === 'grid') {
+      const isArchived = archivedSprintSkus.includes(p.sku_puerta);
+      if (filterSprint === 'activas' && isArchived) return false;
+      if (filterSprint === 'archivadas' && !isArchived) return false;
+    }
+
     return matchSearch && matchEstado && matchTaller;
   });
 
@@ -297,6 +370,7 @@ export function PuertasView() {
     const isBeingDragged = draggingSku === p.sku_puerta;
     const currentStatus = p.estado || 'Por fabricar';
     const statusConfig = getStatusColor(currentStatus);
+    const isArchivedInSprint = archivedSprintSkus.includes(p.sku_puerta);
 
     return (
       <div
@@ -307,6 +381,8 @@ export function PuertasView() {
         className={`bg-slate-900 border rounded-2xl p-4 shadow-xl transition-all flex flex-col justify-between group relative overflow-hidden cursor-grab active:cursor-grabbing ${
           isBeingDragged
             ? 'opacity-40 scale-95 border-amber-500/80 shadow-amber-500/20'
+            : isArchivedInSprint
+            ? 'border-emerald-500/30 bg-slate-900/90'
             : 'border-slate-800 hover:border-slate-700'
         } ${isKanbanItem ? 'mb-3' : ''}`}
       >
@@ -324,11 +400,17 @@ export function PuertasView() {
         <div>
           {/* Encabezado: Handle drag + SKU + Dropdown de Estado */}
           <div className="flex items-center justify-between gap-1.5 mb-2.5">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <GripVertical className="w-3.5 h-3.5 text-slate-600 group-hover:text-slate-400 transition" />
               <span className="font-mono font-black text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md">
                 {p.sku_puerta}
               </span>
+              {isArchivedInSprint && (
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 flex items-center gap-0.5" title="Completada y archivada en sprint anterior">
+                  <Archive className="w-2.5 h-2.5" />
+                  Sprint Cerrado
+                </span>
+              )}
             </div>
 
             {/* Selector de Estado */}
@@ -450,6 +532,17 @@ export function PuertasView() {
           </button>
 
           <div className="flex items-center gap-1.5">
+            {isArchivedInSprint && (
+              <button
+                type="button"
+                onClick={() => handleUnarchivePuerta(p.sku_puerta)}
+                className="px-2 py-0.5 text-[10px] text-amber-400 hover:text-amber-300 font-bold bg-amber-500/10 hover:bg-amber-500/20 rounded-md border border-amber-500/20 transition cursor-pointer flex items-center gap-1"
+                title="Devolver al tablero Kanban activo"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Al Tablero</span>
+              </button>
+            )}
             <span className="text-[10px] text-slate-500 font-mono">
               Cant: <strong className="text-slate-200">{p.unidades || 1}</strong>
             </span>
@@ -467,8 +560,24 @@ export function PuertasView() {
     );
   };
 
+  const deliveredActiveCount = puertas.filter(
+    (p) => (p.estado || '').toLowerCase() === 'entregada' && !archivedSprintSkus.includes(p.sku_puerta)
+  ).length;
+
+  const entregadasPendientesCierre = puertas.filter(
+    (p) => (p.estado || '').toLowerCase() === 'entregada' && !archivedSprintSkus.includes(p.sku_puerta)
+  );
+
   return (
     <div className="space-y-6">
+      {/* Toast Alert */}
+      {toastMessage && (
+        <div className="fixed top-5 right-5 z-50 bg-emerald-500 text-slate-950 font-bold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 border border-emerald-400 animate-fade-in">
+          <CheckCircle2 className="w-5 h-5" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       {/* Header and Controls */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -487,7 +596,7 @@ export function PuertasView() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Toggle de Vista: Kanban vs Grid */}
             <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1">
               <button
@@ -517,6 +626,18 @@ export function PuertasView() {
                 <span>Cuadrícula</span>
               </button>
             </div>
+
+            {/* Botón Completar Entregas / Cerrar Sprint (Estilo Trello) */}
+            {deliveredActiveCount > 0 && (
+              <button
+                onClick={() => setShowSprintModal(true)}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/25 transition cursor-pointer"
+                title="Cerrar sprint de entregas: archiva del tablero para iniciar el nuevo ciclo en 0"
+              >
+                <CheckCheck className="w-4 h-4" />
+                <span>Completar Entregas ({deliveredActiveCount})</span>
+              </button>
+            )}
 
             <button
               onClick={() => setShowModal(true)}
@@ -565,21 +686,36 @@ export function PuertasView() {
             </div>
 
             {viewMode === 'grid' && (
-              <div className="flex items-center gap-1.5 bg-slate-800/60 border border-slate-700 rounded-xl px-2.5 py-1">
-                <Sliders className="w-3.5 h-3.5 text-slate-400" />
-                <select
-                  value={filterEstado}
-                  onChange={(e) => setFilterEstado(e.target.value)}
-                  className="bg-transparent text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer"
-                >
-                  <option value="Todos" className="bg-slate-900">Todos los Estados</option>
-                  {ESTADOS_PUERTA.map((st) => (
-                    <option key={st} value={st} className="bg-slate-900">
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <>
+                <div className="flex items-center gap-1.5 bg-slate-800/60 border border-slate-700 rounded-xl px-2.5 py-1">
+                  <Sliders className="w-3.5 h-3.5 text-slate-400" />
+                  <select
+                    value={filterEstado}
+                    onChange={(e) => setFilterEstado(e.target.value)}
+                    className="bg-transparent text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer"
+                  >
+                    <option value="Todos" className="bg-slate-900">Todos los Estados</option>
+                    {ESTADOS_PUERTA.map((st) => (
+                      <option key={st} value={st} className="bg-slate-900">
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5 bg-slate-800/60 border border-slate-700 rounded-xl px-2.5 py-1">
+                  <Archive className="w-3.5 h-3.5 text-slate-400" />
+                  <select
+                    value={filterSprint}
+                    onChange={(e) => setFilterSprint(e.target.value)}
+                    className="bg-transparent text-slate-200 text-xs font-semibold focus:outline-none cursor-pointer"
+                  >
+                    <option value="todos" className="bg-slate-900">Todas (Histórico)</option>
+                    <option value="activas" className="bg-slate-900">Solo Activas en Tablero</option>
+                    <option value="archivadas" className="bg-slate-900">Solo Entregadas Archivadas</option>
+                  </select>
+                </div>
+              </>
             )}
 
             <span className="text-[11px] text-slate-400 font-mono ml-2">
@@ -596,9 +732,22 @@ export function PuertasView() {
             {ESTADOS_PUERTA.map((colEstado) => {
               const statusCfg = getStatusColor(colEstado);
               const ColIcon = statusCfg.icon;
-              const itemsInCol = filteredPuertas.filter(
+              const isEntregadaCol = colEstado.toLowerCase() === 'entregada';
+
+              const allItemsInCol = filteredPuertas.filter(
                 (p) => (p.estado || 'Por fabricar').toLowerCase() === colEstado.toLowerCase()
               );
+              const activeItemsInCol = isEntregadaCol
+                ? allItemsInCol.filter((p) => !archivedSprintSkus.includes(p.sku_puerta))
+                : allItemsInCol;
+              const archivedItemsInCol = isEntregadaCol
+                ? allItemsInCol.filter((p) => archivedSprintSkus.includes(p.sku_puerta))
+                : [];
+
+              const itemsInCol = isEntregadaCol
+                ? (showArchivedInKanban ? allItemsInCol : activeItemsInCol)
+                : allItemsInCol;
+
               const isOverThis = dragOverColumn === colEstado;
 
               return (
@@ -614,24 +763,70 @@ export function PuertasView() {
                   }`}
                 >
                   {/* Encabezado de Columna */}
-                  <div className={`p-2.5 rounded-xl border mb-3 flex items-center justify-between ${statusCfg.colHeader}`}>
+                  <div className={`p-2.5 rounded-xl border mb-3 flex items-center justify-between gap-1.5 ${statusCfg.colHeader}`}>
                     <div className="flex items-center gap-1.5 truncate">
                       <ColIcon className="w-3.5 h-3.5 shrink-0" />
                       <span className="text-[11px] font-bold uppercase tracking-wider truncate">
                         {colEstado}
                       </span>
                     </div>
-                    <span className="w-5 h-5 rounded-full bg-slate-950/60 font-mono font-bold text-[10px] flex items-center justify-center shrink-0">
-                      {itemsInCol.length}
-                    </span>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isEntregadaCol && activeItemsInCol.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowSprintModal(true)}
+                          className="px-2 py-0.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[10px] shadow transition cursor-pointer flex items-center gap-1"
+                          title="Cerrar sprint de entregas: archiva del tablero y abre nuevo ciclo en 0"
+                        >
+                          <CheckCheck className="w-3 h-3" />
+                          <span>Cerrar</span>
+                        </button>
+                      )}
+                      <span className="w-5 h-5 rounded-full bg-slate-950/60 font-mono font-bold text-[10px] flex items-center justify-center shrink-0">
+                        {isEntregadaCol && !showArchivedInKanban ? activeItemsInCol.length : itemsInCol.length}
+                      </span>
+                    </div>
                   </div>
+
+                  {/* Widget informativo de Sprint Cerrado (Estilo Trello) */}
+                  {isEntregadaCol && archivedItemsInCol.length > 0 && (
+                    <div className="mb-3 p-2 rounded-xl bg-emerald-950/50 border border-emerald-500/30 text-center">
+                      <div className="flex items-center justify-between text-[10px] text-emerald-400 font-semibold">
+                        <span className="flex items-center gap-1">
+                          <Archive className="w-3 h-3 text-emerald-400" />
+                          {archivedItemsInCol.length} archivadas (Sprint)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowArchivedInKanban(!showArchivedInKanban)}
+                          className="text-[10px] underline hover:text-emerald-300 font-bold cursor-pointer"
+                        >
+                          {showArchivedInKanban ? 'Ocultar' : 'Ver'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Zona de Drop y Tarjetas */}
                   <div className="flex-1 space-y-3">
                     {itemsInCol.length === 0 ? (
-                      <div className="h-32 border-2 border-dashed border-slate-800/80 rounded-xl flex items-center justify-center text-slate-600 text-[11px] text-center p-2">
-                        <span>Arrastra una puerta aquí</span>
-                      </div>
+                      isEntregadaCol && archivedItemsInCol.length > 0 && !showArchivedInKanban ? (
+                        <div className="h-36 border-2 border-dashed border-emerald-500/20 rounded-xl flex flex-col items-center justify-center text-slate-500 text-[11px] text-center p-3">
+                          <CheckCircle className="w-6 h-6 text-emerald-400 mb-1.5 opacity-80" />
+                          <span className="font-bold text-slate-200">Sprint Cerrado</span>
+                          <span className="text-[10px] text-slate-400 mt-0.5">
+                            {archivedItemsInCol.length} puertas completadas
+                          </span>
+                          <span className="text-[9px] text-slate-500 mt-1">
+                            Listo para nuevo lote de entregas
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="h-32 border-2 border-dashed border-slate-800/80 rounded-xl flex items-center justify-center text-slate-600 text-[11px] text-center p-2">
+                          <span>Arrastra una puerta aquí</span>
+                        </div>
+                      )
                     ) : (
                       itemsInCol.map((p) => renderPuertaCard(p, true))
                     )}
@@ -1047,6 +1242,69 @@ export function PuertasView() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal Cerrar Sprint de Entregas (Estilo Trello) */}
+      <Modal
+        isOpen={showSprintModal}
+        onClose={() => setShowSprintModal(false)}
+        title="Cerrar Sprint de Entregas (Completar Ciclo)"
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3">
+            <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-bold text-slate-100 text-sm">
+                ¿Completar y archivar {entregadasPendientesCierre.length} puertas entregadas?
+              </h4>
+              <p className="text-slate-300 mt-1 leading-relaxed">
+                Al cerrar el sprint, estas puertas se <strong>archivarán del tablero Kanban</strong> para iniciar el nuevo ciclo de fabricación y entrega con la columna en 0.
+              </p>
+              <div className="mt-2.5 p-2 bg-slate-950/60 rounded-lg border border-slate-800 text-[11px] text-amber-400">
+                📌 <strong>100% disponibles en Cuadrícula:</strong> Seguirán mostrándose en la vista Cuadrícula con todo su historial. Si cambias el estado de alguna de ellas, volverá automáticamente al tablero.
+              </div>
+            </div>
+          </div>
+
+          {/* Lista previa de puertas a cerrar */}
+          <div>
+            <span className="text-[11px] font-bold text-slate-400 block mb-1.5 uppercase tracking-wider">
+              Puertas en este sprint ({entregadasPendientesCierre.length}):
+            </span>
+            <div className="max-h-48 overflow-y-auto divide-y divide-slate-800 bg-slate-950 rounded-xl border border-slate-800 p-2 font-mono">
+              {entregadasPendientesCierre.map((p) => (
+                <div key={p.sku_puerta} className="py-2 px-2 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded text-[10px] border border-amber-500/20">
+                      {p.sku_puerta}
+                    </span>
+                    <span className="text-slate-200 font-sans font-medium">{p.cliente}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-400 font-sans">{p.modelo} · {p.taller}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowSprintModal(false)}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-semibold cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleCerrarSprintEntregas}
+              className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/25 flex items-center gap-1.5 cursor-pointer"
+            >
+              <CheckCheck className="w-4 h-4" />
+              <span>Confirmar y Cerrar Sprint</span>
+            </button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
