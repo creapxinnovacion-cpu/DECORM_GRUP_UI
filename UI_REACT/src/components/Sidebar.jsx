@@ -19,6 +19,9 @@ import {
   X,
   AlertOctagon,
   ChevronRight,
+  Layers,
+  TrendingDown,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -81,6 +84,15 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
         { id: 'conciliacion', label: 'Conciliación', shortLabel: 'Concil.', icon: Scale },
         { id: 'prestamos', label: 'Préstamos', shortLabel: 'Prést.', icon: Wrench },
       ],
+    },
+    {
+      title: 'CONTROL DE COMPRAS',
+      items: [
+        { id: 'politicas', label: 'Políticas SKU (A/B)', shortLabel: 'Políticas', icon: ShieldCheck, roles: ['admin', 'compras', 'bodega', 'lectura'] },
+        { id: 'control-error', label: 'Control de Error', shortLabel: 'Control Err', icon: AlertTriangle, roles: ['admin', 'compras', 'bodega', 'lectura'] },
+        { id: 'validar-bom', label: 'Validar Receta BOM', shortLabel: 'Val. BOM', icon: Layers, roles: ['admin', 'compras', 'bodega', 'taller', 'lectura'] },
+        { id: 'metales-precios', label: 'Precios Metales', shortLabel: 'Metales', icon: TrendingDown, roles: ['admin', 'compras', 'bodega', 'lectura'] },
+      ].filter((it) => !it.roles || !user || !user.role || it.roles.includes(user.role)),
     },
   ];
 

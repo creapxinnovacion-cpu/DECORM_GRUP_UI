@@ -14,6 +14,9 @@ import {
   ShieldCheck,
   User,
   KeyRound,
+  Layers,
+  AlertTriangle,
+  TrendingDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -67,6 +70,26 @@ const MODULE_META = {
     title: 'Agenda de Puertas en Producción',
     desc: 'Tablero de cancelería y herrería con arrastrar y soltar entre estados.',
     icon: DoorOpen,
+  },
+  politicas: {
+    title: 'Políticas de Compra por Cubeta (A/B)',
+    desc: 'Reglas de compra exacta contra puerta confirmada (Cubeta A) vs consumibles mín-máx (Cubeta B).',
+    icon: ShieldCheck,
+  },
+  'control-error': {
+    title: 'Control Semanal de Error de Compras',
+    desc: 'Auditoría semanal de comprado real vs compra ideal, sesgo y costo de exceso.',
+    icon: AlertTriangle,
+  },
+  'validar-bom': {
+    title: 'Validador de Receta BOM Maestro',
+    desc: 'Validación en taller de barras y herrajes por modelo de puerta con sincronización a BOM_Puertas.',
+    icon: Layers,
+  },
+  'metales-precios': {
+    title: 'Comparativo de Precios de Metales',
+    desc: 'Precios netos sin IVA Didelco vs. Lemus para selección del proveedor más económico.',
+    icon: TrendingDown,
   },
 };
 

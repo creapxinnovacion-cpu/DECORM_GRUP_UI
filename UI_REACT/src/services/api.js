@@ -513,7 +513,51 @@ export const api = {
       return computeLocalCalidadDatos();
     }
   },
+
+  // Módulos v4.3 (SDD-013)
+  politica: {
+    list: (params = {}) => apiRequest('politica.list', params),
+    get: (sku) => apiRequest('politica.get', { sku }),
+    upsert: (payload, requestId = generateRequestId()) =>
+      apiRequest('politica.upsert', payload, { requestId }),
+    clear: (rowNumber, requestId = generateRequestId()) =>
+      apiRequest('politica.clear', { rowNumber }, { requestId }),
+  },
+  controlError: {
+    list: (params = {}) => apiRequest('controlError.list', params),
+    summary: (semana = 'TODAS') => apiRequest('controlError.summary', { semana }),
+    create: (payload, requestId = generateRequestId()) =>
+      apiRequest('controlError.create', payload, { requestId }),
+    update: (rowNumber, changes, requestId = generateRequestId()) =>
+      apiRequest('controlError.update', { rowNumber, changes }, { requestId }),
+    clear: (rowNumber, requestId = generateRequestId()) =>
+      apiRequest('controlError.clear', { rowNumber }, { requestId }),
+  },
+  bomValidacion: {
+    list: (params = {}) => apiRequest('bomValidacion.list', params),
+    create: (payload, requestId = generateRequestId()) =>
+      apiRequest('bomValidacion.create', payload, { requestId }),
+    update: (validacion_id, changes, requestId = generateRequestId()) =>
+      apiRequest('bomValidacion.update', { validacion_id, changes }, { requestId }),
+    aprobar: (payload, requestId = generateRequestId()) =>
+      apiRequest('bomValidacion.aprobar', payload, { requestId }),
+    clear: (rowNumber, requestId = generateRequestId()) =>
+      apiRequest('bomValidacion.clear', { rowNumber }, { requestId }),
+  },
+  metalesPrecios: {
+    list: (params = {}) => apiRequest('metalesPrecios.list', params),
+    upsert: (payload, requestId = generateRequestId()) =>
+      apiRequest('metalesPrecios.upsert', payload, { requestId }),
+  },
 };
+
+// ============================================================================
+// MÓDULOS v4.3: EXPORTS NOMBRADOS DIRECTOS (SDD-013 §6)
+// ============================================================================
+export const politicaApi = api.politica;
+export const controlErrorApi = api.controlError;
+export const bomValidacionApi = api.bomValidacion;
+export const metalesPreciosApi = api.metalesPrecios;
 
 // ========================================================
 // MOTOR LOCAL RESILIENTE DE COTIZACIONES & PRECIOS PROVEEDOR

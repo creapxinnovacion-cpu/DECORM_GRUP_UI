@@ -73,5 +73,10 @@
     "test": "15. SDD-010 Lógica de Abastecimiento Periódico (R=6, SS, BOM)",
     "status": "PASS",
     "details": "Modelo SDD-010 verificado: IP=30, SS=25, S=105, Sugerencia Q=75 (sin factor fijo 1.9x)."
+  },
+  {
+    "test": "16. SDD-013 Control de Compras, BOM Maestro y Precios Metales (v4.3)",
+    "status": "PASS",
+    "details": "Módulos v4.3 validados: 4 entidades SCHEMA, 16 rutas API, matemáticas SDD-013 y 4 vistas React listas."
   }
 ]

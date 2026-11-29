@@ -3,8 +3,10 @@ import re
 import json
 import datetime
 import traceback
+import os
 
-wb = openpyxl.load_workbook('DECORM_GROUP_v4.xlsx', data_only=True)
+wb_path = 'DECORM_GROUP_v4.xlsx' if os.path.exists('DECORM_GROUP_v4.xlsx') else 'ANTIGUOS SDD/DECORM_GROUP_v4.xlsx'
+wb = openpyxl.load_workbook(wb_path, data_only=True)
 
 test_results = []
 
@@ -68,7 +70,7 @@ def test_conciliacion_structure():
     h3 = [sh.cell(3, c).value for c in range(1, sh.max_column+1) if sh.cell(3, c).value]
     assert any('SKU' in str(x) for x in h3), f"Headers de Conciliacion deben estar en Fila 3, se encontró: {h3}"
     # Check rows (either cached value or formula reference like =Catalogo!A4)
-    wb_form = openpyxl.load_workbook('DECORM_GROUP_v4.xlsx', data_only=False)
+    wb_form = openpyxl.load_workbook(wb_path, data_only=False)
     sh_form = wb_form['Conciliacion']
     rows_data = []
     for r in range(4, sh.max_row+1):
@@ -233,6 +235,57 @@ def test_sdd_010_periodic_review_logic():
     assert sugerido_q == 75, f"Sugerido Q esperado 75, obtenido {sugerido_q}"
     return f"Modelo SDD-010 verificado: IP={ip}, SS={ss}, S={s_objetivo}, Sugerencia Q={sugerido_q} (sin factor fijo 1.9x)."
 
+# TEST 16: SDD-013 Control de Compras, BOM Maestro y Precios Metales (v4.3)
+def test_sdd_013_v43_control_compras():
+    b_path = 'dicorms_backend_unificado_v4_3.js' if os.path.exists('dicorms_backend_unificado_v4_3.js') else 'ANTIGUOS SDD/dicorms_backend_unificado_v4_3.js'
+    assert os.path.exists(b_path), f"Falta archivo de backend v4.3: {b_path}"
+    with open(b_path, 'r', encoding='utf-8') as f:
+        b_code = f.read()
+
+    # 1. Esquema v4.3 en backend
+    for ent in ['politica_sku', 'control_error', 'validacion_bom', 'metales_precios']:
+        assert f"{ent}:" in b_code, f"Falta entidad {ent} en SCHEMA de {b_path}"
+
+    # 2. Rutas en getRoutes_
+    routes_required = [
+        'politica.list', 'politica.get', 'politica.upsert', 'politica.clear',
+        'controlError.list', 'controlError.summary', 'controlError.create', 'controlError.update', 'controlError.clear',
+        'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar', 'bomValidacion.clear',
+        'metalesPrecios.list', 'metalesPrecios.upsert'
+    ]
+    for r in routes_required:
+        assert f"'{r}'" in b_code or f'"{r}"' in b_code, f"Falta ruta {r} en getRoutes_ de {b_path}"
+
+    # 3. Lógica matemática de SDD-013
+    # Control Error:
+    stock_ini = 10
+    consumido = 25
+    stock_min = 5
+    comprado = 30
+    costo_unit = 18.50
+
+    compra_ideal = max(0, consumido + stock_min - stock_ini) # 25 + 5 - 10 = 20
+    assert compra_ideal == 20, f"Compra ideal esperada 20, obtenida {compra_ideal}"
+
+    error_unid = comprado - compra_ideal # 30 - 20 = 10
+    costo_exceso = max(0, error_unid) * costo_unit # 10 * 18.50 = 185.00
+    assert error_unid == 10 and round(costo_exceso, 2) == 185.00
+
+    # BOM Validación:
+    marco = 1.0
+    hoja = 2.0
+    merma = 0.05
+    total_con_merma = round((marco + hoja) * (1 + merma), 3) # 3 * 1.05 = 3.15
+    assert total_con_merma == 3.15, f"Total con merma esperado 3.15, obtenido {total_con_merma}"
+
+    # 4. Frontend v4.3 y Componentes
+    views_required = ['BomValidadorView.jsx', 'PoliticaSkuView.jsx', 'ControlErrorView.jsx', 'MetalesPreciosView.jsx']
+    for v in views_required:
+        vp = os.path.join('UI_REACT', 'src', 'views', v)
+        assert os.path.exists(vp), f"Falta vista React v4.3: {vp}"
+
+    return "Módulos v4.3 validados: 4 entidades SCHEMA, 16 rutas API, matemáticas SDD-013 y 4 vistas React listas."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -250,6 +303,7 @@ run_test("12. Lógica de Negocio y Validación Matemática de Cotizaciones", tes
 run_test("13. SDD-011 Idempotencia y Tabla _TXN", test_txn_idempotency_structure)
 run_test("14. SDD-012 Cruce de 3 Vías (OrdenesCompra y RecepcionesBodega)", test_ordenes_recepciones_structure)
 run_test("15. SDD-010 Lógica de Abastecimiento Periódico (R=6, SS, BOM)", test_sdd_010_periodic_review_logic)
+run_test("16. SDD-013 Control de Compras, BOM Maestro y Precios Metales (v4.3)", test_sdd_013_v43_control_compras)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

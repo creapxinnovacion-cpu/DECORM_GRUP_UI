@@ -45,7 +45,7 @@ const SCRIPT_CONFIG = {
   IDEMPOTENCY_TTL_SEC: 21600,        // 6 horas en CacheService
   LOCK_TIMEOUT_MS: 30000,
   FACTOR_PEDIDO: 1.9,
-  VERSION: '4.1.0.0',
+  VERSION: '4.3.0.0',
   CAPACITY_BUFFER_ROWS: 50,
 };
 
@@ -486,6 +486,132 @@ const SCHEMA = {
       cant_recibida: 'number',
     },
   },
+
+  // --- ENTIDADES v4.3: POLÍTICA SKU, CONTROL DE ERROR, VALIDACIÓN BOM Y METALES ---
+  politica_sku: {
+    sheet: 'Politica_SKU',
+    headerRow: 1,
+    firstRow: 2,
+    pk: 'sku',
+    slotCols: ['SKU'],
+    inputs: {
+      sku: 'SKU',
+      descripcion: 'Descripción',
+      cubeta: 'Cubeta',
+      proveedor_ref: 'Proveedor Ref.',
+      clase_abc: 'Clase ABC',
+      clase_xyz: 'Clase XYZ',
+      precio_unit_sin_iva: 'Precio Unit. Sin IVA $',
+      dias_colchon: 'Días Colchón',
+      multiplo_compra: 'Múltiplo Compra',
+      estado: 'Estado',
+      uid: 'uid',
+      updated_at: 'updated_at',
+    },
+    computed: {
+      politica_aplicada: 'Política Aplicada [Auto]',
+    },
+    types: {
+      precio_unit_sin_iva: 'number',
+      dias_colchon: 'number',
+      multiplo_compra: 'number',
+    },
+  },
+
+  control_error: {
+    sheet: 'Control_Error_Compras',
+    headerRow: 1,
+    firstRow: 2,
+    pk: 'uid',
+    slotCols: ['Semana', 'SKU'],
+    inputs: {
+      semana: 'Semana',
+      sku: 'SKU',
+      descripcion: 'Descripción',
+      stock_inicial: 'Stock Inicial',
+      compra_sugerida: 'Compra Sugerida',
+      comprado_real: 'Comprado Real',
+      consumido_salidas: 'Consumido Salidas',
+      stock_min_objetivo: 'Stock Min Objetivo',
+      costo_unit_sin_iva: 'Costo Unit Sin IVA $',
+      ajuste_regla: 'Ajuste Regla / Nota',
+      uid: 'uid',
+    },
+    computed: {
+      compra_ideal: 'Compra Ideal [Auto]',
+      error_unid: 'Error Unid [Auto]',
+      error_pct: 'Error % [Auto]',
+      costo_exceso: 'Costo Exceso $ [Auto]',
+      estado: 'Estado [Auto]',
+    },
+    types: {
+      stock_inicial: 'number',
+      compra_sugerida: 'number',
+      comprado_real: 'number',
+      consumido_salidas: 'number',
+      stock_min_objetivo: 'number',
+      costo_unit_sin_iva: 'number',
+    },
+  },
+
+  validacion_bom: {
+    sheet: 'Validacion_BOM_Maestro',
+    headerRow: 1,
+    firstRow: 2,
+    pk: 'validacion_id',
+    slotCols: ['validacion_id', 'SKU'],
+    inputs: {
+      validacion_id: 'validacion_id',
+      fecha: 'Fecha',
+      modelo_puerta: 'Modelo Puerta',
+      tipo_puerta: 'Tipo Puerta',
+      sku: 'SKU',
+      material: 'Material',
+      cant_marco: 'Cant. Marco',
+      cant_hoja: 'Cant. Hoja',
+      merma_pct: 'Merma %',
+      confianza: 'Confianza',
+      validado_por_maestro: 'Validado Por Maestro',
+      estado: 'Estado',
+      notas: 'Notas',
+    },
+    computed: {
+      cant_total: 'Cant. Total [Auto]',
+    },
+    types: {
+      fecha: 'date',
+      cant_marco: 'number',
+      cant_hoja: 'number',
+      merma_pct: 'number',
+    },
+  },
+
+  metales_precios: {
+    sheet: 'Metales_Precios_Ref',
+    headerRow: 1,
+    firstRow: 2,
+    pk: 'sku',
+    slotCols: ['SKU'],
+    inputs: {
+      sku: 'SKU',
+      material: 'Material',
+      didelco_sin_iva: 'Didelco Sin IVA $',
+      lemus_sin_iva: 'Lemus Sin IVA $',
+      ult_fecha: 'Últ. Fecha',
+      cod_didelco: 'Cód. Didelco',
+      cod_lemus: 'Cód. Lemus',
+      nota: 'Nota',
+    },
+    computed: {
+      mejor_proveedor: 'Mejor Proveedor [Auto]',
+      mejor_precio: 'Mejor Precio $ [Auto]',
+      ahorro_unit: 'Ahorro $/u [Auto]',
+    },
+    types: {
+      didelco_sin_iva: 'number',
+      lemus_sin_iva: 'number',
+    },
+  },
 };
 
 /* ========================================================================== *
@@ -502,6 +628,10 @@ const ROLE_PERMISSIONS = {
     'recepciones.list', 'txn.list',
     'movimientos.list', 'seguimiento.list', 'equivalencias.list', 'conciliacion.get', 'dashboard.get', 'puertas.list', 'puertas.create', 'puertas.update',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch', 'instaladores.update', 'instaladores.clear',
+    'politica.list', 'politica.get', 'politica.upsert', 'politica.clear',
+    'controlError.list', 'controlError.create', 'controlError.update', 'controlError.clear', 'controlError.summary',
+    'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar', 'bomValidacion.clear',
+    'metalesPrecios.list', 'metalesPrecios.upsert',
   ],
   bodega: [
     'auth.me', 'config.get',
@@ -514,16 +644,21 @@ const ROLE_PERMISSIONS = {
     'seguimiento.list', 'seguimiento.upsert', 'equivalencias.list', 'equivalencias.confirmar',
     'conciliacion.get', 'dashboard.get', 'puertas.list',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch', 'instaladores.update', 'instaladores.clear',
+    'politica.list', 'controlError.list', 'controlError.summary',
+    'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
+    'metalesPrecios.list',
   ],
   taller: [
     'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'dashboard.get',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch',
+    'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
   ],
   lectura: [
     'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex',
     'compras.list', 'movimientos.list', 'prestamos.list', 'seguimiento.list',
     'equivalencias.list', 'conciliacion.get', 'dashboard.get', 'puertas.list',
     'instaladores.list',
+    'politica.list', 'controlError.list', 'controlError.summary', 'bomValidacion.list', 'metalesPrecios.list',
   ],
 };
 
@@ -559,7 +694,7 @@ function doGet(e) {
         ok: true,
         data: {
           service: 'DICORMS Unified API (CRUD + ForecastService)',
-          version: '3.0.0',
+          version: '4.3.0.0',
           forecast_model: FC.VERSION,
           timezone: SCRIPT_CONFIG.TIMEZONE,
           enforce_auth: PropertiesService.getScriptProperties().getProperty('ENFORCE_AUTH') === 'true',
@@ -714,6 +849,27 @@ function getRoutes_() {
     'txn.get': function(p) { return getByPk_('_txn', p.operation_id); },
 
     'compras.regularizarDte': handleComprasRegularizarDte_,
+
+    // --- NUEVAS RUTAS v4.3: CRUD POLÍTICA SKU, CONTROL ERROR, VALIDACIÓN BOM Y METALES ---
+    'politica.list': function(p) { return listEntity_('politica_sku', p); },
+    'politica.get': function(p) { return getByPk_('politica_sku', p.sku); },
+    'politica.upsert': handlePoliticaSkuUpsert_,
+    'politica.clear': function(p, u, reqId) { return clearRowByIndex_('politica_sku', p.rowNumber, u, reqId); },
+
+    'controlError.list': function(p) { return listEntity_('control_error', p); },
+    'controlError.create': handleControlErrorCreate_,
+    'controlError.update': function(p, u, reqId) { return updateRowByIndex_('control_error', p.rowNumber, p.changes, u, reqId); },
+    'controlError.clear': function(p, u, reqId) { return clearRowByIndex_('control_error', p.rowNumber, u, reqId); },
+    'controlError.summary': handleControlErrorSummary_,
+
+    'bomValidacion.list': function(p) { return listEntity_('validacion_bom', p); },
+    'bomValidacion.create': handleBomValidacionCreate_,
+    'bomValidacion.update': function(p, u, reqId) { return updateByPk_('validacion_bom', p.validacion_id, p.changes, u, reqId); },
+    'bomValidacion.aprobar': handleBomValidacionAprobar_,
+    'bomValidacion.clear': function(p, u, reqId) { return clearRowByIndex_('validacion_bom', p.rowNumber, u, reqId); },
+
+    'metalesPrecios.list': function(p) { return listEntity_('metales_precios', p); },
+    'metalesPrecios.upsert': handleMetalesPreciosUpsert_,
   };
 }
 
@@ -2501,9 +2657,220 @@ function setupV4() {
   } else {
     Logger.log('¡Todas las 17 hojas maestras de DECORM_GROUP_v4 existen!');
   }
+  const createdV43 = setupV43Sheets_();
   fcSetup_();
-  return { ok: true, version: '4.1.0.0', missing_sheets: missing };
+  return { ok: true, version: '4.3.0.0', missing_sheets: missing, created_v43_sheets: createdV43 };
 }
+
+/* ========================================================================== *
+ * SECCIÓN 5.2: HANDLERS CRUD v4.3 (POLÍTICA SKU, CONTROL ERROR, BOM MAESTRO)
+ * ========================================================================== */
+
+function handlePoliticaSkuUpsert_(payload, user, requestId) {
+  if (!payload || !payload.sku) {
+    throw appError_('VALIDATION', 'Debe indicar SKU para Politica_SKU.');
+  }
+  const skuUpper = String(payload.sku).trim().toUpperCase();
+  const all = listEntity_('politica_sku', { pageSize: 1000 }).rows;
+  const match = all.find(function(r) { return String(r.sku || '').trim().toUpperCase() === skuUpper; });
+
+  const nowStr = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  const data = Object.assign({}, payload, {
+    sku: skuUpper,
+    cubeta: payload.cubeta || (Number(payload.precio_unit_sin_iva || 0) >= 15 ? 'A_POR_PUERTA' : 'B_MIN_MAX'),
+    estado: payload.estado || 'ACTIVO',
+    updated_at: nowStr,
+  });
+
+  if (match) {
+    return updateRowByIndex_('politica_sku', match._rowNumber, data, user, requestId);
+  }
+  data.uid = payload.uid || ('POL-' + Utilities.getUuid().substring(0, 8));
+  return createRow_('politica_sku', data, user, requestId);
+}
+
+function handleControlErrorCreate_(payload, user, requestId) {
+  if (!payload || !payload.semana || !payload.sku) {
+    throw appError_('VALIDATION', 'Debe indicar semana (ej. 2026-W48) y sku.');
+  }
+  const data = Object.assign({}, payload, {
+    sku: String(payload.sku).trim().toUpperCase(),
+    stock_inicial: Number(payload.stock_inicial || 0),
+    compra_sugerida: Number(payload.compra_sugerida || 0),
+    comprado_real: Number(payload.comprado_real || 0),
+    consumido_salidas: Number(payload.consumido_salidas || 0),
+    stock_min_objetivo: Number(payload.stock_min_objetivo || 0),
+    costo_unit_sin_iva: Number(payload.costo_unit_sin_iva || 0),
+    uid: payload.uid || ('ERR-' + Utilities.getUuid().substring(0, 8)),
+  });
+  return createRow_('control_error', data, user, requestId);
+}
+
+function handleControlErrorSummary_(params) {
+  let rows = listEntity_('control_error', { pageSize: 2000 }).rows;
+  // Ignorar fila de ejemplo si el usuario aún no la borró
+  rows = rows.filter(function(r) {
+    return String(r.ajuste_regla || '').indexOf('[EJEMPLO') === -1;
+  });
+  if (params && params.semana && params.semana !== 'TODAS') {
+    rows = rows.filter(function(r) { return String(r.semana) === String(params.semana); });
+  }
+
+  let total = rows.length;
+  let faltantes = 0;
+  let excesos = 0;
+  let okCount = 0;
+  let sesgoUnid = 0;
+  let costoExceso = 0;
+
+  rows.forEach(function(r) {
+    const ideal = Math.max(0, Number(r.consumido_salidas || 0) + Number(r.stock_min_objetivo || 0) - Number(r.stock_inicial || 0));
+    const errUnid = Number(r.comprado_real || 0) - ideal;
+    const errPct = ideal > 0 ? errUnid / ideal : 0;
+    sesgoUnid += errUnid;
+    if (errUnid > 0) costoExceso += errUnid * Number(r.costo_unit_sin_iva || 0);
+    if (errUnid < 0) faltantes++;
+    else if (errPct > 0.30) excesos++;
+    else okCount++;
+  });
+
+  return {
+    lineas_medidas: total,
+    pct_faltantes: total > 0 ? Number(((faltantes / total) * 100).toFixed(1)) : 0,
+    pct_exceso_30: total > 0 ? Number(((excesos / total) * 100).toFixed(1)) : 0,
+    pct_ok: total > 0 ? Number(((okCount / total) * 100).toFixed(1)) : 0,
+    sesgo_unidades: Number(sesgoUnid.toFixed(2)),
+    costo_exceso_total: Number(costoExceso.toFixed(2)),
+    meta_faltantes_pct: 5,
+    meta_exceso_pct: 20,
+    rows: rows,
+  };
+}
+
+function handleBomValidacionCreate_(payload, user, requestId) {
+  if (!payload || !payload.modelo_puerta || !payload.sku) {
+    throw appError_('VALIDATION', 'Debe indicar modelo_puerta y sku.');
+  }
+  const nextId = nextCorrelative_('VBM', 'VBM', 3);
+  const vid = (typeof nextId === 'object' && nextId.formatted) ? nextId.formatted : String(nextId);
+  const data = Object.assign({}, payload, {
+    validacion_id: payload.validacion_id || vid,
+    fecha: payload.fecha || Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd'),
+    modelo_puerta: String(payload.modelo_puerta).trim().toUpperCase(),
+    sku: String(payload.sku).trim().toUpperCase(),
+    cant_marco: Number(payload.cant_marco || 0),
+    cant_hoja: Number(payload.cant_hoja || 0),
+    merma_pct: Number(payload.merma_pct || 0.05),
+    confianza: payload.confianza || 'MEDIA',
+    estado: payload.estado || 'PENDIENTE',
+  });
+  return createRow_('validacion_bom', data, user, requestId);
+}
+
+/**
+ * Aprueba una línea validada por el maestro de taller y la sincroniza automáticamente
+ * hacia BOM_Puertas (convierte la validación del taller en la receta oficial del motor Forecast).
+ */
+function handleBomValidacionAprobar_(params, user, requestId) {
+  if (!params || !params.validacion_id) {
+    throw appError_('VALIDATION', 'Debe indicar validacion_id para aprobar.');
+  }
+  const rec = getByPk_('validacion_bom', params.validacion_id);
+  const cantMarco = params.cant_marco !== undefined ? Number(params.cant_marco) : Number(rec.cant_marco || 0);
+  const cantHoja = params.cant_hoja !== undefined ? Number(params.cant_hoja) : Number(rec.cant_hoja || 0);
+  const merma = params.merma_pct !== undefined ? Number(params.merma_pct) : Number(rec.merma_pct || 0);
+  const totalBase = cantMarco + cantHoja;
+  const totalConMerma = Number((totalBase * (1 + merma)).toFixed(3));
+
+  if (totalBase <= 0) {
+    throw appError_('VALIDATION', 'La suma de cant_marco + cant_hoja debe ser mayor a 0 para aprobar.');
+  }
+
+  const maestro = params.validado_por_maestro || rec.validado_por_maestro || (user && user.username) || 'Maestro Taller';
+  const upd = updateByPk_('validacion_bom', params.validacion_id, {
+    cant_marco: cantMarco,
+    cant_hoja: cantHoja,
+    merma_pct: merma,
+    confianza: 'ALTA',
+    validado_por_maestro: maestro,
+    estado: 'APROBADO',
+    notas: params.notas || rec.notas || ('Aprobado por ' + maestro),
+  }, user, requestId);
+
+  // Sincronizar automáticamente a BOM_Puertas si el SKU ya existe en Catalogo
+  let bomSync = { synced: false, reason: 'SKU pendiente de crear en Catalogo' };
+  try {
+    validateSkuExists_(rec.sku);
+    upsertForecastBomApi_({
+      modelo: rec.modelo_puerta,
+      sku: rec.sku,
+      cantidad_por_puerta: totalConMerma,
+      notas: 'Validado ' + params.validacion_id + ' por ' + maestro + ' (marco ' + cantMarco + ' + hoja ' + cantHoja + ', merma ' + Math.round(merma * 100) + '%)',
+    }, user);
+    bomSync = { synced: true, modelo: rec.modelo_puerta, sku: rec.sku, cantidad_por_puerta: totalConMerma };
+  } catch (e) {
+    bomSync = { synced: false, reason: e.message || String(e) };
+  }
+
+  return { ok: true, validacion: upd.row, bom_sync: bomSync };
+}
+
+function handleMetalesPreciosUpsert_(payload, user, requestId) {
+  if (!payload || !payload.sku) {
+    throw appError_('VALIDATION', 'Debe indicar sku para Metales_Precios_Ref.');
+  }
+  const skuUpper = String(payload.sku).trim().toUpperCase();
+  const all = listEntity_('metales_precios', { pageSize: 500 }).rows;
+  const match = all.find(function(r) { return String(r.sku || '').trim().toUpperCase() === skuUpper; });
+
+  const data = Object.assign({}, payload, {
+    sku: skuUpper,
+    ult_fecha: payload.ult_fecha || Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd'),
+  });
+
+  if (match) {
+    return updateRowByIndex_('metales_precios', match._rowNumber, data, user, requestId);
+  }
+  return createRow_('metales_precios', data, user, requestId);
+}
+
+/**
+ * Inicializador v4.3: crea las 4 hojas nuevas automáticamente en DECORM_GROUP_v4
+ * si todavía no fueron importadas manualmente.
+ */
+function setupV43Sheets_() {
+  const ss = getSpreadsheet_();
+  const defs = [
+    {
+      name: 'Politica_SKU',
+      headers: ['SKU', 'Descripción', 'Cubeta', 'Proveedor Ref.', 'Clase ABC', 'Clase XYZ', 'Precio Unit. Sin IVA $', 'Días Colchón', 'Múltiplo Compra', 'Política Aplicada [Auto]', 'Estado', 'uid', 'updated_at'],
+    },
+    {
+      name: 'Control_Error_Compras',
+      headers: ['Semana', 'SKU', 'Descripción', 'Stock Inicial', 'Compra Sugerida', 'Comprado Real', 'Consumido Salidas', 'Stock Min Objetivo', 'Compra Ideal [Auto]', 'Error Unid [Auto]', 'Error % [Auto]', 'Costo Unit Sin IVA $', 'Costo Exceso $ [Auto]', 'Estado [Auto]', 'Ajuste Regla / Nota', 'uid'],
+    },
+    {
+      name: 'Validacion_BOM_Maestro',
+      headers: ['validacion_id', 'Fecha', 'Modelo Puerta', 'Tipo Puerta', 'SKU', 'Material', 'Cant. Marco', 'Cant. Hoja', 'Cant. Total [Auto]', 'Merma %', 'Confianza', 'Validado Por Maestro', 'Estado', 'Notas'],
+    },
+    {
+      name: 'Metales_Precios_Ref',
+      headers: ['SKU', 'Material', 'Didelco Sin IVA $', 'Lemus Sin IVA $', 'Mejor Proveedor [Auto]', 'Mejor Precio $ [Auto]', 'Ahorro $/u [Auto]', 'Últ. Fecha', 'Cód. Didelco', 'Cód. Lemus', 'Nota'],
+    },
+  ];
+  const created = [];
+  defs.forEach(function(d) {
+    if (!ss.getSheetByName(d.name)) {
+      const sh = ss.insertSheet(d.name);
+      sh.getRange(1, 1, 1, d.headers.length).setValues([d.headers]);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, d.headers.length).setFontWeight('bold');
+      created.push(d.name);
+    }
+  });
+  return created;
+}
+
 
 
 /* ========================================================================== *
