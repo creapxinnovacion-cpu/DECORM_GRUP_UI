@@ -17,6 +17,7 @@ import {
   Layers,
   AlertTriangle,
   TrendingDown,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -30,6 +31,11 @@ const MODULE_META = {
     title: 'Abastecimiento Inteligente & Forecast Engine v4.1',
     desc: 'Monitoreo de riesgo de rotura, puntos de reorden (ROP) y compras sugeridas.',
     icon: Sparkles,
+  },
+  solicitudes: {
+    title: 'Solicitudes Semanales de Compra (SDD-014)',
+    desc: 'Generación por rondas (Lunes/Miércoles), matriz de 10 bloqueos de calidad y recepción en bodega.',
+    icon: ClipboardList,
   },
   cotizaciones: {
     title: 'Módulo Maestro de Cotizaciones',

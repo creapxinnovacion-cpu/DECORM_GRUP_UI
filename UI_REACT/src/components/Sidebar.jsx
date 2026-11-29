@@ -22,6 +22,7 @@ import {
   Layers,
   TrendingDown,
   AlertTriangle,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -72,6 +73,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
           icon: Sparkles,
           badge: criticalCount > 0 ? criticalCount : null,
         },
+        { id: 'solicitudes', label: 'Solicitudes Semanales', shortLabel: 'Solicit.', icon: ClipboardList },
         { id: 'cotizaciones', label: 'Cotizaciones', shortLabel: 'Cotiz.', icon: FileText },
         { id: 'compras', label: 'Compras', shortLabel: 'Compras', icon: ShoppingCart },
         { id: 'catalogo', label: 'Catálogo', shortLabel: 'Catálogo', icon: Boxes },

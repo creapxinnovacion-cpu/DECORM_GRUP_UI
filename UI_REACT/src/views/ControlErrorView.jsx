@@ -14,6 +14,10 @@ import {
   DollarSign,
   CheckCircle2,
   Calendar,
+  Sliders,
+  ChevronDown,
+  ChevronUp,
+  Zap,
 } from 'lucide-react';
 import {
   BarChart,
@@ -26,7 +30,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { useAuth } from '../context/AuthContext';
-import { controlErrorApi } from '../services/api';
+import { controlErrorApi, aprendizajeApi } from '../services/api';
 import { ControlErrorModal } from '../components/v43/ControlErrorModal';
 
 export function ControlErrorView() {
@@ -46,7 +50,14 @@ export function ControlErrorView() {
   const [copied, setCopied] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
 
+  // SDD-014 v4.4: Tolerancias y Cierre Semanal
+  const [tolerancias, setTolerancias] = useState([]);
+  const [showTolerancias, setShowTolerancias] = useState(false);
+  const [loadingTolerancias, setLoadingTolerancias] = useState(false);
+  const [closingWeek, setClosingWeek] = useState(false);
+
   const canEdit = user && (user.role === 'admin' || user.role === 'compras');
+  const isAdmin = user && user.role === 'admin';
 
   const fetchData = async () => {
     setLoading(true);
@@ -66,13 +77,49 @@ export function ControlErrorView() {
     }
   };
 
+  const fetchTolerancias = async () => {
+    setLoadingTolerancias(true);
+    try {
+      const res = await aprendizajeApi.tolerancias();
+      setTolerancias(res.items || []);
+    } catch (err) {
+      console.error('Error cargando tolerancias:', err);
+    } finally {
+      setLoadingTolerancias(false);
+    }
+  };
+
   useEffect(() => {
     fetchData();
+    fetchTolerancias();
   }, [semanaFilter]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleCerrarSemana = async () => {
+    const targetWeek = semanaFilter !== 'TODAS' && semanaFilter !== 'TODOS'
+      ? semanaFilter
+      : prompt('Ingrese la semana ISO a cerrar (ej: 2026-W48):');
+    if (!targetWeek) return;
+
+    if (!window.confirm(`¿Ejecutar Cierre Semanal para la semana ${targetWeek}? Esta acción auditará lo comprado vs consumido real y registrará las desviaciones para aprendizaje continuo.`)) {
+      return;
+    }
+
+    setClosingWeek(true);
+    try {
+      const res = await aprendizajeApi.cerrarSemana(targetWeek);
+      showToast(`✔ Cierre de la semana ${targetWeek} completado: ${res.registros_creados || (res.creados ? res.creados.length : 'OK')}`);
+      fetchData();
+      fetchTolerancias();
+    } catch (err) {
+      alert(err.message || 'Error al ejecutar cierre semanal');
+    } finally {
+      setClosingWeek(false);
+    }
   };
 
   const handleDelete = async (row) => {
@@ -151,15 +198,15 @@ _Generado automáticamente desde Sistema DICORMS v4.3_`;
               Control Semanal de Error de Compras
             </h1>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-500/10 text-amber-400 border border-amber-500/30">
-              Módulo C · v4.3
+              Módulo C · v4.4
             </span>
           </div>
           <p className="text-xs text-slate-400">
-            Compara semanalmente <strong>Comprado Real</strong> vs <strong>Compra Ideal</strong>, cuantifica el costo del exceso y previene paros de taller.
+            Compara semanalmente <strong>Comprado Real</strong> vs <strong>Compra Ideal</strong>, cuantifica el costo del exceso y calibra automáticamente los colchones de seguridad.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={fetchData}
             disabled={loading}
@@ -170,13 +217,39 @@ _Generado automáticamente desde Sistema DICORMS v4.3_`;
           </button>
 
           <button
+            onClick={() => setShowTolerancias(!showTolerancias)}
+            className={`px-3 py-2.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 border cursor-pointer ${
+              showTolerancias
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+            }`}
+            title="Ver propuestas automáticas de ajuste de colchón y cubetas"
+          >
+            <Sliders className="w-4 h-4 text-amber-400" />
+            <span>Tolerancias {tolerancias.filter(t => t.propuesta && t.propuesta !== 'MANTENER').length > 0 && `(${tolerancias.filter(t => t.propuesta && t.propuesta !== 'MANTENER').length})`}</span>
+            {showTolerancias ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
             onClick={handleCopiarGerencia}
-            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-semibold rounded-xl text-xs transition flex items-center gap-1.5 border border-slate-700 cursor-pointer"
+            className="px-3 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-semibold rounded-xl text-xs transition flex items-center gap-1.5 border border-slate-700 cursor-pointer"
             title="Copiar texto con métricas para WhatsApp o correo de Gerencia"
           >
             {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-            Copiar Resumen Gerencia
+            Copiar Resumen
           </button>
+
+          {canEdit && (
+            <button
+              onClick={handleCerrarSemana}
+              disabled={closingWeek}
+              className="px-3.5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 cursor-pointer disabled:opacity-50"
+              title="Audita automáticamente las compras y salidas de la semana para registrar errores y calibrar tolerancias"
+            >
+              <Zap className={`w-4 h-4 ${closingWeek ? 'animate-spin text-amber-300' : ''}`} />
+              {closingWeek ? 'Cerrando...' : 'Ejecutar Cierre Semanal'}
+            </button>
+          )}
 
           {canEdit && (
             <button
@@ -184,14 +257,117 @@ _Generado automáticamente desde Sistema DICORMS v4.3_`;
                 setSelectedRow(null);
                 setShowModal(true);
               }}
-              className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20 cursor-pointer"
+              className="px-3.5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-xl text-xs transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              Registrar Cierre
+              Manual
             </button>
           )}
         </div>
       </div>
+
+      {/* Panel Desplegable de Propuestas de Tolerancia / Colchón (SDD-014 §7) */}
+      {showTolerancias && (
+        <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-5 space-y-4 shadow-xl animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sliders className="w-5 h-5 text-amber-400" />
+                <h3 className="text-sm font-bold text-slate-100">
+                  Calibración Continua de Tolerancias y Días de Colchón
+                </h3>
+                <span className="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                  SDD-014 v4.4
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Reglas de autoaprendizaje: Alerta si sesgo &gt; 15%, ajuste ±1 día en Cubeta B por error persistente, y protección inmediata ante faltantes.
+              </p>
+            </div>
+            <button
+              onClick={fetchTolerancias}
+              disabled={loadingTolerancias}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs rounded-lg flex items-center gap-1 cursor-pointer w-fit"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingTolerancias ? 'animate-spin text-amber-400' : ''}`} />
+              Recalcular
+            </button>
+          </div>
+
+          {tolerancias.length === 0 ? (
+            <div className="text-center py-6 text-xs text-slate-500">
+              No hay propuestas de calibración activas en este momento.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400 font-semibold uppercase text-[10px]">
+                    <th className="py-2.5 px-3">SKU</th>
+                    <th className="py-2.5 px-3">Cubeta Actual</th>
+                    <th className="py-2.5 px-3 text-right">Colchón Actual</th>
+                    <th className="py-2.5 px-3 text-right">Sesgo Histórico</th>
+                    <th className="py-2.5 px-3">Propuesta</th>
+                    <th className="py-2.5 px-3 text-right">Nuevo Colchón</th>
+                    <th className="py-2.5 px-3">Motivo / Criterio</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60 font-mono">
+                  {tolerancias.map((tol, idx) => {
+                    const hasAction = tol.propuesta && tol.propuesta !== 'MANTENER';
+                    return (
+                      <tr
+                        key={tol.sku || idx}
+                        className={`hover:bg-slate-800/40 transition ${hasAction ? 'bg-amber-500/5' : ''}`}
+                      >
+                        <td className="py-2.5 px-3 font-bold text-slate-200">{tol.sku}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            tol.cubeta === 'A' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' :
+                            tol.cubeta === 'B' ? 'bg-sky-500/10 text-sky-400 border border-sky-500/30' :
+                            'bg-purple-500/10 text-purple-400 border border-purple-500/30'
+                          }`}>
+                            Cubeta {tol.cubeta}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right text-slate-300">{tol.colchon_actual ?? tol.dias_colchon ?? '—'} d</td>
+                        <td className="py-2.5 px-3 text-right">
+                          {(() => {
+                            const sesgo = Number(tol.sesgo_pct ?? tol.sesgo ?? 0);
+                            const isHigh = Math.abs(sesgo) > 15;
+                            return (
+                              <span className={`font-semibold ${isHigh ? 'text-amber-400' : 'text-slate-400'}`}>
+                                {sesgo > 0 ? `+${sesgo.toFixed(1)}%` : `${sesgo.toFixed(1)}%`}
+                                {isHigh && ' ⚠'}
+                              </span>
+                            );
+                          })()}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                            tol.propuesta === 'AUMENTAR_COLCHON' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
+                            tol.propuesta === 'REDUCIR_COLCHON' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                            tol.propuesta === 'CAMBIAR_A_CUBETA_A' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                            'bg-slate-800 text-slate-400'
+                          }`}>
+                            {tol.propuesta || 'MANTENER'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-slate-200">
+                          {tol.prop_nuevo_colchon ?? tol.nuevo_colchon ?? tol.colchon_actual ?? '—'} d
+                        </td>
+                        <td className="py-2.5 px-3 font-sans text-slate-400 text-xs">
+                          {tol.motivo || 'Comportamiento dentro de rango normal'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 4 KPI Cards (SDD-013 §4.C.1) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

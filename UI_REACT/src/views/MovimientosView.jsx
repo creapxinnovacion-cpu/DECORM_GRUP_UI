@@ -41,7 +41,13 @@ export function MovimientosView() {
     taller_destino: 'Santa Ana',
     entregado_a: '',
     observaciones: '',
+    puerta_sku: '',
   });
+
+  const isMaterialNoble = (sku) => {
+    const s = String(sku || '').toUpperCase();
+    return s.startsWith('MET-') || s.startsWith('HER-') || s.startsWith('VID-');
+  };
 
   // Modal Edit Movement (Update)
   const [editingMov, setEditingMov] = useState(null);
@@ -94,9 +100,28 @@ export function MovimientosView() {
       alert('Seleccione un SKU válido.');
       return;
     }
+
+    const isSalida = formData.tipo === 'Salida' || (formData.tipo || '').toLowerCase().includes('salida');
+    if (isSalida && isMaterialNoble(formData.sku) && !formData.puerta_sku) {
+      alert('Regla G-07 (Control de Producción): Los insumos nobles (MET-*, HER-*, VID-*) requieren obligatoriamente asociar la puerta de producción.');
+      return;
+    }
+
     setSaving(true);
     try {
-      await api.createMovimiento(formData);
+      if (formData.puerta_sku) {
+        await api.entregarAPuerta({
+          sku_puerta: formData.puerta_sku,
+          sku: formData.sku,
+          cantidad: formData.cantidad,
+          taller_destino: formData.taller_destino,
+          entregado_a: formData.entregado_a,
+          observaciones: formData.observaciones,
+          fecha: formData.fecha,
+        });
+      } else {
+        await api.createMovimiento(formData);
+      }
       setShowModal(false);
       setFormData({
         fecha: new Date().toISOString().split('T')[0],
@@ -106,6 +131,7 @@ export function MovimientosView() {
         taller_destino: 'Santa Ana',
         entregado_a: '',
         observaciones: '',
+        puerta_sku: '',
       });
       fetchMovimientos();
     } catch (err) {
@@ -456,6 +482,49 @@ export function MovimientosView() {
               </select>
             </div>
           </div>
+
+          {/* Regla G-07: Vinculación Obligatoria a Puerta para Metales, Herrajes y Vidrios */}
+          {((formData.tipo || '').toLowerCase().includes('salida')) && (
+            <div className={`p-3 rounded-xl border transition-all ${
+              isMaterialNoble(formData.sku)
+                ? 'bg-amber-500/10 border-amber-500/40'
+                : 'bg-slate-800/40 border-slate-700/60'
+            }`}>
+              <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <DoorOpen className="w-3.5 h-3.5 text-amber-400" />
+                  Puerta de Agenda {isMaterialNoble(formData.sku) ? '(Obligatorio Regla G-07)' : '(Opcional)'}
+                </span>
+                {isMaterialNoble(formData.sku) && (
+                  <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    MET / HER / VID
+                  </span>
+                )}
+              </label>
+              <select
+                required={isMaterialNoble(formData.sku)}
+                value={formData.puerta_sku || ''}
+                onChange={(e) => setFormData({ ...formData, puerta_sku: e.target.value })}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-amber-500 font-mono"
+              >
+                <option value="">
+                  {isMaterialNoble(formData.sku)
+                    ? '-- Seleccionar Puerta Requerida --'
+                    : '-- Sin vincular a puerta específica --'}
+                </option>
+                {puertas.map((p) => (
+                  <option key={p.sku_puerta} value={p.sku_puerta}>
+                    {p.sku_puerta} — {p.cliente} ({p.modelo} · {p.taller})
+                  </option>
+                ))}
+              </select>
+              {isMaterialNoble(formData.sku) && !formData.puerta_sku && (
+                <p className="text-[11px] text-amber-400/90 mt-1">
+                  ⚠ Regla G-07: Insumos nobles exigen puerta asignada para descontar inventario y evitar desvíos.
+                </p>
+              )}
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">

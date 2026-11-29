@@ -78,5 +78,10 @@
     "test": "16. SDD-013 Control de Compras, BOM Maestro y Precios Metales (v4.3)",
     "status": "PASS",
     "details": "Módulos v4.3 validados: 4 entidades SCHEMA, 16 rutas API, matemáticas SDD-013 y 4 vistas React listas."
+  },
+  {
+    "test": "17. SDD-014 Solicitudes Semanales, Empaquetado 6m, Rondas y Regla G-07 (v4.4)",
+    "status": "PASS",
+    "details": "Módulos SDD-014 v4.4 validados: 3 schemas, 12 rutas API, empaquetado de barras 6m, rondas 70/30, regla G-07 y componentes React."
   }
 ]

@@ -549,15 +549,40 @@ export const api = {
     upsert: (payload, requestId = generateRequestId()) =>
       apiRequest('metalesPrecios.upsert', payload, { requestId }),
   },
+
+  // Módulos v4.4: Solicitudes y Aprendizaje Cerrado (SDD-014)
+  solicitud: {
+    generar: (payload, requestId = generateRequestId()) =>
+      apiRequest('solicitud.generar', payload, { requestId }),
+    list: (params = {}) => apiRequest('solicitud.list', params),
+    get: (sol_id) => apiRequest('solicitud.get', { sol_id }),
+    update: (sol_id, changes, requestId = generateRequestId()) =>
+      apiRequest('solicitud.update', { sol_id, changes }, { requestId }),
+    aprobar: (sol_id, requestId = generateRequestId()) =>
+      apiRequest('solicitud.aprobar', { sol_id }, { requestId }),
+    enviar: (sol_id, requestId = generateRequestId()) =>
+      apiRequest('solicitud.enviar', { sol_id }, { requestId }),
+    registrarRecepcion: (sol_id, lineas, requestId = generateRequestId()) =>
+      apiRequest('recepcion.registrarSolicitud', { sol_id, lineas }, { requestId }),
+  },
+  aprendizaje: {
+    cerrarSemana: (semana_iso, requestId = generateRequestId()) =>
+      apiRequest('control.cerrarSemana', { semana_iso }, { requestId }),
+    tolerancias: (sku = '') => apiRequest('tolerancia.get', sku ? { sku } : {}),
+    bloqueos: (sku = '') => apiRequest('calidad.bloqueos', sku ? { sku } : {}),
+    bomObservaciones: (params = {}) => apiRequest('bom.observaciones.list', params),
+  },
 };
 
 // ============================================================================
-// MÓDULOS v4.3: EXPORTS NOMBRADOS DIRECTOS (SDD-013 §6)
+// MÓDULOS v4.3 & v4.4: EXPORTS NOMBRADOS DIRECTOS (SDD-013 & SDD-014)
 // ============================================================================
 export const politicaApi = api.politica;
 export const controlErrorApi = api.controlError;
 export const bomValidacionApi = api.bomValidacion;
 export const metalesPreciosApi = api.metalesPrecios;
+export const solicitudApi = api.solicitud;
+export const aprendizajeApi = api.aprendizaje;
 
 // ========================================================
 // MOTOR LOCAL RESILIENTE DE COTIZACIONES & PRECIOS PROVEEDOR

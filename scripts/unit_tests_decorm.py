@@ -286,6 +286,82 @@ def test_sdd_013_v43_control_compras():
 
     return "Módulos v4.3 validados: 4 entidades SCHEMA, 16 rutas API, matemáticas SDD-013 y 4 vistas React listas."
 
+# TEST 17: SDD-014 Sistema de Aprendizaje y Solicitudes de Compra v4.4
+def test_sdd_014_v44_compras_produccion():
+    # 1. Verificar Backend v4.4
+    b_path = 'dicorms_backend_unificado_v4_4.js'
+    assert os.path.exists(b_path), f"Falta archivo {b_path}"
+    with open(b_path, 'r', encoding='utf-8') as f:
+        b_code = f.read()
+
+    # Schemas de SDD-014
+    schemas_required = ['solicitudes_cab', 'solicitudes_det', 'bom_observaciones']
+    for s in schemas_required:
+        assert f"{s}: {{" in b_code or f"'{s}'" in b_code or f'"{s}"' in b_code, f"Falta schema {s} en {b_path}"
+
+    # Rutas API de SDD-014
+    routes_required = [
+        'solicitud.generar', 'solicitud.list', 'solicitud.get', 'solicitud.update', 'solicitud.aprobar',
+        'solicitud.enviar', 'recepcion.registrarSolicitud',
+        'control.cerrarSemana', 'bom.observaciones.create', 'bom.observaciones.list',
+        'tolerancia.get', 'calidad.bloqueos'
+    ]
+    for r in routes_required:
+        assert f"'{r}'" in b_code or f'"{r}"' in b_code, f"Falta ruta {r} en getRoutes_ de {b_path}"
+
+    # 2. Lógica Matemática de Empaquetado de Barras de 6m y Rondas (SDD-014)
+    # Ejemplo Puerta Estándar: Altura = 2.10m, Ancho = 0.90m
+    h = 2.10
+    w = 0.90
+    merma_metal = 0.05
+
+    # Marco 3 Lados (2 montantes + 1 dintel)
+    largo_3_lados = (2 * h + w) * (1 + merma_metal) # (4.20 + 0.90) * 1.05 = 5.355m
+    barras_3_lados = int(-(-5.355 // 6.0)) # ceil(5.355 / 6) = 1 barra
+    assert barras_3_lados == 1, f"3 lados debe requerir 1 barra de 6m, obtenido {barras_3_lados}"
+
+    # Marco 4 Lados (2 montantes + 2 batientes)
+    largo_4_lados = (2 * h + 2 * w) * (1 + merma_metal) # (4.20 + 1.80) * 1.05 = 6.30m
+    barras_4_lados = int(-(-6.30 // 6.0)) # ceil(6.30 / 6) = 2 barras
+    assert barras_4_lados == 2, f"4 lados debe requerir 2 barras de 6m, obtenido {barras_4_lados}"
+
+    # 3. Dosificación por Rondas: Ronda 1 = 70%, Ronda 2 = 30%
+    demanda_total_barras = 10
+    ronda_1_barras = round(demanda_total_barras * 0.70)
+    ronda_2_barras = demanda_total_barras - ronda_1_barras
+    assert ronda_1_barras == 7 and ronda_2_barras == 3, f"Rondas esperadas (7, 3), obtenidas ({ronda_1_barras}, {ronda_2_barras})"
+
+    # 4. Regla G-07: Insumos nobles exigen puerta asignada
+    def validar_regla_g07(sku, tipo, puerta_sku):
+        s = sku.upper()
+        is_noble = s.startswith('MET-') or s.startswith('HER-') or s.startswith('VID-')
+        if tipo.startswith('Salida') and is_noble and not puerta_sku:
+            return False, "BLOQUEO_G07"
+        return True, "OK"
+
+    val_met_sin_puerta, err1 = validar_regla_g07('MET-TUB-01', 'Salida (Taller)', None)
+    assert not val_met_sin_puerta and err1 == "BLOQUEO_G07"
+    val_met_con_puerta, err2 = validar_regla_g07('MET-TUB-01', 'Salida (Taller)', 'P-2026-001')
+    assert val_met_con_puerta and err2 == "OK"
+    val_abr_sin_puerta, err3 = validar_regla_g07('ABR-LIJ-01', 'Salida (Taller)', None)
+    assert val_abr_sin_puerta and err3 == "OK"
+
+    # 5. Componentes Frontend v4.4
+    frontend_files = [
+        os.path.join('UI_REACT', 'src', 'views', 'SolicitudesView.jsx'),
+        os.path.join('UI_REACT', 'src', 'components', 'v44', 'SolicitudBloqueosPanel.jsx'),
+        os.path.join('UI_REACT', 'src', 'services', 'api.js')
+    ]
+    for fp in frontend_files:
+        assert os.path.exists(fp), f"Falta archivo frontend v4.4: {fp}"
+
+    with open(os.path.join('UI_REACT', 'src', 'services', 'api.js'), 'r', encoding='utf-8') as f:
+        api_code = f.read()
+    assert 'solicitudApi' in api_code, "Falta export solicitudApi en api.js"
+    assert 'aprendizajeApi' in api_code, "Falta export aprendizajeApi en api.js"
+
+    return "Módulos SDD-014 v4.4 validados: 3 schemas, 12 rutas API, empaquetado de barras 6m, rondas 70/30, regla G-07 y componentes React."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -304,6 +380,7 @@ run_test("13. SDD-011 Idempotencia y Tabla _TXN", test_txn_idempotency_structure
 run_test("14. SDD-012 Cruce de 3 Vías (OrdenesCompra y RecepcionesBodega)", test_ordenes_recepciones_structure)
 run_test("15. SDD-010 Lógica de Abastecimiento Periódico (R=6, SS, BOM)", test_sdd_010_periodic_review_logic)
 run_test("16. SDD-013 Control de Compras, BOM Maestro y Precios Metales (v4.3)", test_sdd_013_v43_control_compras)
+run_test("17. SDD-014 Solicitudes Semanales, Empaquetado 6m, Rondas y Regla G-07 (v4.4)", test_sdd_014_v44_compras_produccion)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

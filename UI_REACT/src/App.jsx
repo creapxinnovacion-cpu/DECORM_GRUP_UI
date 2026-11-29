@@ -18,6 +18,7 @@ import { BomValidadorView } from './views/BomValidadorView';
 import { PoliticaSkuView } from './views/PoliticaSkuView';
 import { ControlErrorView } from './views/ControlErrorView';
 import { MetalesPreciosView } from './views/MetalesPreciosView';
+import { SolicitudesView } from './views/SolicitudesView';
 
 function MainLayout() {
   const [activeTab, setActiveTab] = useState('movimientos'); // Acceso por defecto al taller
@@ -72,6 +73,9 @@ function MainLayout() {
           {activeTab === 'puertas' && <PuertasView />}
           {activeTab === 'forecast' && (
             <ForecastModuleView onNavigateRoot={(tab) => setActiveTab(tab)} />
+          )}
+          {activeTab === 'solicitudes' && (
+            <SolicitudesView onNavigateTab={(tab) => setActiveTab(tab)} />
           )}
           {activeTab === 'cotizaciones' && (
             <CotizacionesView onNavigateCompras={() => setActiveTab('compras')} />
