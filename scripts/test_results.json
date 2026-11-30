@@ -83,5 +83,10 @@
     "test": "17. SDD-014 Solicitudes Semanales, Empaquetado 6m, Rondas y Regla G-07 (v4.4)",
     "status": "PASS",
     "details": "Módulos SDD-014 v4.4 validados: 3 schemas, 12 rutas API, empaquetado de barras 6m, rondas 70/30, regla G-07 y componentes React."
+  },
+  {
+    "test": "18. SDD-014 Agente Guardián Operativo, Aprendizaje Continuo y Auditoría con Groq",
+    "status": "PASS",
+    "details": "SDD-014 validado: Reglas_Aprendidas y Log_Agente_Eventos en SCHEMA, proxy Zero-Leak Groq en GAS, hook useAgenteGuardian, AgenteGuardianModal, ReglasAprendidasView y gobernanza humana completa."
   }
 ]

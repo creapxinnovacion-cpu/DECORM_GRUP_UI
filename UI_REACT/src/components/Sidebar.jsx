@@ -23,6 +23,7 @@ import {
   TrendingDown,
   AlertTriangle,
   ClipboardList,
+  Brain,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -94,6 +95,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
         { id: 'control-error', label: 'Control de Error', shortLabel: 'Control Err', icon: AlertTriangle, roles: ['admin', 'compras', 'bodega', 'lectura'] },
         { id: 'validar-bom', label: 'Validar Receta BOM', shortLabel: 'Val. BOM', icon: Layers, roles: ['admin', 'compras', 'bodega', 'taller', 'lectura'] },
         { id: 'metales-precios', label: 'Precios Metales', shortLabel: 'Metales', icon: TrendingDown, roles: ['admin', 'compras', 'bodega', 'lectura'] },
+        { id: 'reglas-aprendidas', label: 'Guardián y Reglas IA', shortLabel: 'Reglas IA', icon: Brain, roles: ['admin', 'compras', 'bodega', 'lectura'] },
       ].filter((it) => !it.roles || !user || !user.role || it.roles.includes(user.role)),
     },
   ];

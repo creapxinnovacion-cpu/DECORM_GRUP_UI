@@ -20,6 +20,8 @@ import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import SearchableSkuSelect from '../components/SearchableSkuSelect';
 import ConsolidadoOperadorModal from '../components/ConsolidadoOperadorModal';
+import { AgenteGuardianModal } from '../components/AgenteGuardianModal';
+import { useAgenteGuardian } from '../hooks/useAgenteGuardian';
 import { TALLERES, OPERADORES } from '../config/constants';
 import { FileText, FileDown } from 'lucide-react';
 
@@ -33,6 +35,7 @@ export function MovimientosView() {
   // Modal Normal Movement (Create)
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
+  const { validating: validatingAgente, guardianState, validarAccion, cerrarGuardianModal } = useAgenteGuardian();
   const [formData, setFormData] = useState({
     fecha: new Date().toISOString().split('T')[0],
     tipo: 'Salida',
@@ -101,10 +104,23 @@ export function MovimientosView() {
       return;
     }
 
-    const isSalida = formData.tipo === 'Salida' || (formData.tipo || '').toLowerCase().includes('salida');
-    if (isSalida && isMaterialNoble(formData.sku) && !formData.puerta_sku) {
-      alert('Regla G-07 (Control de Producción): Los insumos nobles (MET-*, HER-*, VID-*) requieren obligatoriamente asociar la puerta de producción.');
-      return;
+    // Interceptación de Seguridad del Agente Guardián IA (SDD-014)
+    const decision = await validarAccion(
+      {
+        modulo: 'MOVIMIENTOS',
+        movimiento: formData,
+      },
+      {
+        onAjustar: (ajuste) => {
+          if (ajuste) {
+            setFormData((prev) => ({ ...prev, ...ajuste }));
+          }
+        },
+      }
+    );
+
+    if (!decision.ok) {
+      return; // Detenido por bloqueo o cancelación del usuario
     }
 
     setSaving(true);
@@ -817,6 +833,19 @@ export function MovimientosView() {
         movimientos={movimientos}
         catalogoItems={catalogoItems}
         initialOperador={consolidadoOperador}
+      />
+
+      {/* Alerta Flotante / Intervención del Agente Guardián IA (SDD-014) */}
+      <AgenteGuardianModal
+        isOpen={guardianState.isOpen}
+        status={guardianState.status}
+        titulo={guardianState.titulo}
+        explicacion={guardianState.explicacion}
+        ajusteSugerido={guardianState.ajusteSugerido}
+        nuevaReglaPropuesta={guardianState.nuevaReglaPropuesta}
+        onAceptarAjuste={guardianState.onAceptarAjuste}
+        onContinuarExcepcion={guardianState.onContinuarExcepcion}
+        onCancelar={guardianState.onCancelar || cerrarGuardianModal}
       />
     </div>
   );

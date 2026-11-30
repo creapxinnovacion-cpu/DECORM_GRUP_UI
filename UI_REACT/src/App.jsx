@@ -19,6 +19,7 @@ import { PoliticaSkuView } from './views/PoliticaSkuView';
 import { ControlErrorView } from './views/ControlErrorView';
 import { MetalesPreciosView } from './views/MetalesPreciosView';
 import { SolicitudesView } from './views/SolicitudesView';
+import { ReglasAprendidasView } from './views/ReglasAprendidasView';
 
 function MainLayout() {
   const [activeTab, setActiveTab] = useState('movimientos'); // Acceso por defecto al taller
@@ -91,6 +92,7 @@ function MainLayout() {
           {activeTab === 'control-error' && <ControlErrorView />}
           {activeTab === 'validar-bom' && <BomValidadorView />}
           {activeTab === 'metales-precios' && <MetalesPreciosView />}
+          {activeTab === 'reglas-aprendidas' && <ReglasAprendidasView />}
         </main>
       </div>
 

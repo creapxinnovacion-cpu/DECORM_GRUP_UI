@@ -362,6 +362,62 @@ def test_sdd_014_v44_compras_produccion():
 
     return "Módulos SDD-014 v4.4 validados: 3 schemas, 12 rutas API, empaquetado de barras 6m, rondas 70/30, regla G-07 y componentes React."
 
+# TEST 18: SDD-014 Agente Guardián Operativo, Aprendizaje Continuo y Auditoría con Groq
+def test_sdd_014_agente_guardian_groq():
+    backend_path = os.path.join('Compras', 'dicorms_backend_unificado_v4_4.js')
+    if not os.path.exists(backend_path):
+        backend_path = 'dicorms_backend_unificado_v4_3.js'
+    assert os.path.exists(backend_path), f"Falta archivo de backend: {backend_path}"
+
+    with open(backend_path, 'r', encoding='utf-8') as f:
+        backend_code = f.read()
+
+    # 1. Esquema de persistencia en backend
+    assert 'reglas_aprendidas:' in backend_code, "Falta SCHEMA.reglas_aprendidas en backend"
+    assert 'log_agente_eventos:' in backend_code, "Falta SCHEMA.log_agente_eventos en backend"
+    assert 'callGroqJson_' in backend_code, "Falta función proxy callGroqJson_ en backend"
+    assert 'handleValidarConAgente_' in backend_code, "Falta validador handleValidarConAgente_ en backend"
+    assert 'handleAuditoriaSemanal_' in backend_code, "Falta auditoría semanal handleAuditoriaSemanal_ en backend"
+
+    # 2. Rutas del Agente en router
+    assert "'agente.validar':" in backend_code, "Falta ruta agente.validar en backend"
+    assert "'agente.reglas.list':" in backend_code, "Falta ruta agente.reglas.list en backend"
+    assert "'agente.reglas.guardar':" in backend_code, "Falta ruta agente.reglas.guardar en backend"
+    assert "'agente.reglas.setEstado':" in backend_code, "Falta ruta agente.reglas.setEstado en backend"
+    assert "'agente.auditoria':" in backend_code, "Falta ruta agente.auditoria en backend"
+
+    # 3. Principio Zero-Leak: La API KEY nunca se encuentra en frontend
+    api_js_path = os.path.join('UI_REACT', 'src', 'services', 'api.js')
+    with open(api_js_path, 'r', encoding='utf-8') as f:
+        api_js_code = f.read()
+    assert 'GROQ_API_KEY' not in api_js_code, "ALERTA DE SEGURIDAD: GROQ_API_KEY no debe estar en frontend"
+    assert 'agenteApi' in api_js_code, "Falta export agenteApi en api.js"
+    assert 'validar:' in api_js_code, "Falta método validar en api.agente"
+    assert 'auditoriaSemanal:' in api_js_code, "Falta método auditoriaSemanal en api.agente"
+
+    # 4. Componentes y Hooks Frontend
+    hook_path = os.path.join('UI_REACT', 'src', 'hooks', 'useAgenteGuardian.js')
+    modal_path = os.path.join('UI_REACT', 'src', 'components', 'AgenteGuardianModal.jsx')
+    view_path = os.path.join('UI_REACT', 'src', 'views', 'ReglasAprendidasView.jsx')
+    mov_view_path = os.path.join('UI_REACT', 'src', 'views', 'MovimientosView.jsx')
+
+    assert os.path.exists(hook_path), "Falta hook useAgenteGuardian.js"
+    assert os.path.exists(modal_path), "Falta componente AgenteGuardianModal.jsx"
+    assert os.path.exists(view_path), "Falta vista ReglasAprendidasView.jsx"
+    assert os.path.exists(mov_view_path), "Falta vista MovimientosView.jsx"
+
+    with open(mov_view_path, 'r', encoding='utf-8') as f:
+        mov_code = f.read()
+    assert 'validarAccion' in mov_code, "Falta integración de validarAccion en MovimientosView.jsx"
+    assert 'AgenteGuardianModal' in mov_code, "Falta renderizado de AgenteGuardianModal en MovimientosView.jsx"
+
+    # 5. Gobernanza Humana (Human-Governed)
+    assert 'PROPUESTA' in backend_code, "Falta estado PROPUESTA para gobernanza humana en backend"
+    assert 'ACTIVA' in backend_code, "Falta estado ACTIVA en backend"
+    assert 'DESCARTADA' in backend_code, "Falta estado DESCARTADA en backend"
+
+    return "SDD-014 validado: Reglas_Aprendidas y Log_Agente_Eventos en SCHEMA, proxy Zero-Leak Groq en GAS, hook useAgenteGuardian, AgenteGuardianModal, ReglasAprendidasView y gobernanza humana completa."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -381,6 +437,7 @@ run_test("14. SDD-012 Cruce de 3 Vías (OrdenesCompra y RecepcionesBodega)", tes
 run_test("15. SDD-010 Lógica de Abastecimiento Periódico (R=6, SS, BOM)", test_sdd_010_periodic_review_logic)
 run_test("16. SDD-013 Control de Compras, BOM Maestro y Precios Metales (v4.3)", test_sdd_013_v43_control_compras)
 run_test("17. SDD-014 Solicitudes Semanales, Empaquetado 6m, Rondas y Regla G-07 (v4.4)", test_sdd_014_v44_compras_produccion)
+run_test("18. SDD-014 Agente Guardián Operativo, Aprendizaje Continuo y Auditoría con Groq", test_sdd_014_agente_guardian_groq)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)
