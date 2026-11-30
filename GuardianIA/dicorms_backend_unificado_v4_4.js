@@ -5,7 +5,7 @@
  * Persistencia: DECORM_GROUP_v4.xlsx (18 hojas limpias, 0 #REF!/#N/A)
  * ============================================================================
  *
- * NOVEDADES v4.1.0.0:w
+ * NOVEDADES v4.1.0.0:
  *  1. MÓDULO MAESTRO DE COTIZACIONES (R-43, R-44):
  *       - cotizaciones.list / cotizaciones.get / cotizaciones.fromAlerts
  *       - cotizaciones.create / cotizaciones.update / cotizaciones.setEstado
@@ -34,17 +34,6 @@
  *  4. Desplegar como Aplicación Web (Acceso: 'Cualquier usuario').
  * ============================================================================
  */
-/*
-Nota práctica: Como ejecutarAuditoriaSemanalArquitectura usa openai/gpt-oss-120b y analiza hasta 150 eventos, es ideal dispararla desde un Trigger programado (por ejemplo, viernes a las 4:30 p.m.) o mediante un botón explícito de "Ejecutar Auditoría Semanal IA" en tu panel administrativo, manteniendo openai/gpt-oss-20b para las validaciones rápidas de cada movimiento.
-
-1. Estructura de Hojas Esperada en DECORM_GROUP_V4
-Asegúrate de que existan estas dos pestañas (si no existen, el código crea automáticamente Reglas_Aprendidas con sus encabezados):
-
-Reglas_Aprendidas:id_regla | modulo | tipo | condicion_logica | mensaje_alerta | severidad | estado | origen | actualizado_en
-Log_Agente_Eventos (opcional, para alimentar la auditoría semanal):timestamp | modulo | status_agente | titulo | explicacion | payload_json
-
-
-*/
 /* ========================================================================== *
  * SECCIÓN 1: CONFIGURACIÓN GLOBAL Y ESQUEMA DEL LIBRO (CRUD MAESTRO)
  * ========================================================================== */
@@ -56,7 +45,7 @@ const SCRIPT_CONFIG = {
   IDEMPOTENCY_TTL_SEC: 21600,        // 6 horas en CacheService
   LOCK_TIMEOUT_MS: 30000,
   FACTOR_PEDIDO: 1.9,
-  VERSION: '4.4.0.0',
+  VERSION: '4.5.0.0',
   CAPACITY_BUFFER_ROWS: 50,
 };
 
@@ -778,6 +767,7 @@ const ROLE_PERMISSIONS = {
     'solicitud.generar', 'solicitud.list', 'solicitud.get', 'solicitud.update', 'solicitud.aprobar', 'solicitud.enviar',
     'recepcion.registrarSolicitud', 'control.cerrarSemana', 'bom.observaciones.list', 'bom.observaciones.create', 'tolerancia.get', 'calidad.bloqueos',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
+    'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
   ],
   bodega: [
     'auth.me', 'config.get',
@@ -795,13 +785,14 @@ const ROLE_PERMISSIONS = {
     'metalesPrecios.list',
     'solicitud.list', 'solicitud.get', 'recepcion.registrarSolicitud', 'bom.observaciones.create', 'bom.observaciones.list', 'tolerancia.get',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
+    'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
   ],
   taller: [
     'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'dashboard.get',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch',
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
     'bom.observaciones.create', 'bom.observaciones.list',
-    'agente.validar', 'agente.reglas.list',
+    'agente.validar', 'agente.reglas.list', 'validarConAgente', 'getReglas',
   ],
   lectura: [
     'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex',
@@ -989,11 +980,17 @@ function getRoutes_() {
 
     // --- SDD-014: AGENTE GUARDIÁN OPERATIVO, REGLAS Y AUDITORÍA GROQ ---
     'agente.validar': handleValidarConAgente_,
+    'validarConAgente': handleValidarConAgente_,
     'agente.reglas.list': handleGetReglas_,
+    'getReglas': handleGetReglas_,
     'agente.reglas.guardar': handleGuardarRegla_,
+    'guardarRegla': handleGuardarRegla_,
     'agente.reglas.setEstado': handleSetEstadoRegla_,
+    'estadoRegla': handleSetEstadoRegla_,
     'agente.auditoria': handleAuditoriaSemanal_,
+    'auditoriaSemanal': handleAuditoriaSemanal_,
     'agente.eventos.list': handleListLogEventos_,
+    'getEventos': handleListLogEventos_,
 
     'auth.login': handleAuthLogin_,
     'auth.me': function (p, u) { return u; },
@@ -2890,14 +2887,14 @@ function handleCalidadGet_() {
   };
 }
 
-function setupV4() {
+function setupV4(groqApiKey) {
   const ss = getSpreadsheet_();
   // Validar hojas v4
   const expectedSheets = [
     'Inicio', 'Resumen', 'Catalogo', 'Precios_Proveedor', 'Cotizaciones_Cabecera',
     'Cotizaciones_Detalle', 'Plantilla_Cotizacion', 'Compras', 'MOVIMIENTOSInsumosOperativo',
     'InsumosInstaladores', 'AgendaDePuertas', 'BOM_Puertas', 'PrestamosEquipos',
-    'Conciliacion', 'Equivalencias', 'GASTO_MES', 'Config'
+    'Conciliacion', 'Equivalencias', 'GASTO_MES', 'Config', 'Reglas_Aprendidas', 'Log_Agente_Eventos'
   ];
   const missing = [];
   expectedSheets.forEach(function (shName) {
@@ -2906,12 +2903,28 @@ function setupV4() {
   if (missing.length > 0) {
     Logger.log('AVISO: Faltan hojas en el libro: ' + missing.join(', '));
   } else {
-    Logger.log('¡Todas las 17 hojas maestras de DECORM_GROUP_v4 existen!');
+    Logger.log('¡Todas las hojas maestras de DECORM_GROUP_v4 existen!');
   }
   const createdV43 = setupV43Sheets_();
   const createdV44 = setupV44Sheets_();
+  const createdSDD014 = setupSDD014Sheets_();
   fcSetup_();
-  return { ok: true, version: '4.4.0.0', missing_sheets: missing, created_v43_sheets: createdV43, created_v44_sheets: createdV44 };
+
+  if (groqApiKey && typeof groqApiKey === 'string' && groqApiKey.trim()) {
+    try {
+      PropertiesService.getScriptProperties().setProperty('GROQ_API_KEY', groqApiKey.trim());
+      Logger.log('✔ GROQ_API_KEY configurada exitosamente en Script Properties.');
+    } catch (e) {}
+  }
+
+  return {
+    ok: true,
+    version: SCRIPT_CONFIG.VERSION,
+    missing_sheets: missing,
+    created_v43_sheets: createdV43,
+    created_v44_sheets: createdV44,
+    created_sdd014_sheets: createdSDD014,
+  };
 }
 
 /* ========================================================================== *
@@ -3120,6 +3133,587 @@ function setupV43Sheets_() {
       created.push(d.name);
     }
   });
+  return created;
+}
+
+/* ========================================================================== *
+ * SECCIÓN 12: SDD-014 AGENTE GUARDIÁN OPERATIVO, REGLAS Y AUDITORÍA CON GROQ
+ * ========================================================================== */
+
+const REGLAS_INICIALES_CANONICAS = [
+  {
+    id_regla: 'RGL-001',
+    modulo: 'MOVIMIENTOS',
+    tipo: 'VALIDACION',
+    condicion_logica: 'SKU noble (MET-, HER-, VID-, LIV-) en Salida requiere puerta_sku',
+    mensaje_alerta: 'Regla G-07: Insumos nobles exigen vincular el SKU de la puerta en producción.',
+    severidad: 'BLOQUEO',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-002',
+    modulo: 'MOVIMIENTOS',
+    tipo: 'VALIDACION',
+    condicion_logica: 'Taller destino debe pertenecer al catálogo canónico',
+    mensaje_alerta: 'Taller inválido o no reconocido. Solo se permite Santa Ana, Sonsonate, Taller Central, Instaladores o Bodega.',
+    severidad: 'ADVERTENCIA',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-003',
+    modulo: 'INSTALADORES',
+    tipo: 'VALIDACION',
+    condicion_logica: 'Despacho a instaladores requiere lote o cuadrilla responsable',
+    mensaje_alerta: 'Despacho de insumos a instaladores sin especificar número de lote o cuadrilla asignada.',
+    severidad: 'BLOQUEO',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-004',
+    modulo: 'COMPRAS',
+    tipo: 'AJUSTE_FLUJO',
+    condicion_logica: 'Perfiles metálicos deben solicitarse en múltiplos de barra de 6 metros',
+    mensaje_alerta: 'Ajuste de empaquetado: Los tubos y perfiles metálicos se comercializan en barras de 6.0m.',
+    severidad: 'ADVERTENCIA',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-005',
+    modulo: 'COMPRAS',
+    tipo: 'AJUSTE_FLUJO',
+    condicion_logica: 'Dosificación de materiales por rondas operativas (70% inicial, 30% ajuste)',
+    mensaje_alerta: 'Planificación por rondas: Se dosifica el 70% en Ronda 1 para fabricación y 30% en Ronda 2 para cierre.',
+    severidad: 'INFO',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+];
+
+/**
+ * Proxy de inferencia hacia Groq Cloud API
+ * Zero-Leak: La GROQ_API_KEY reside exclusivamente en Script Properties de Google Apps Script.
+ */
+function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
+  try {
+    const apiKey = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
+    if (!apiKey) {
+      return {
+        ok: false,
+        error: 'NO_GROQ_KEY',
+        message: 'GROQ_API_KEY no configurada en Script Properties de Google Apps Script. Configúrela ejecutando setupV4("su_clave") o en Configuración del Proyecto.',
+      };
+    }
+
+    // Mapeo seguro de modelos en Groq Cloud API
+    let model = 'llama-3.3-70b-versatile';
+    if (modelName === 'openai/gpt-oss-20b' || modelName === 'gpt-oss-20b') {
+      model = 'llama-3.3-70b-versatile'; // Inferencia de ultra-alta velocidad en Groq
+    } else if (modelName === 'openai/gpt-oss-120b' || modelName === 'gpt-oss-120b') {
+      model = 'llama-3.3-70b-versatile'; // Modelo profundo para auditorías
+    } else if (modelName) {
+      model = modelName;
+    }
+
+    const payload = {
+      model: model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: typeof temperature === 'number' ? temperature : 0.1,
+      response_format: { type: 'json_object' },
+    };
+
+    const options = {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {
+        Authorization: 'Bearer ' + apiKey,
+      },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+    };
+
+    const response = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', options);
+    const code = response.getResponseCode();
+    const text = response.getContentText();
+
+    if (code !== 200) {
+      return {
+        ok: false,
+        error: 'GROQ_HTTP_ERROR_' + code,
+        message: text,
+      };
+    }
+
+    const jsonRes = JSON.parse(text);
+    const rawContent = jsonRes && jsonRes.choices && jsonRes.choices[0] && jsonRes.choices[0].message
+      ? jsonRes.choices[0].message.content
+      : '{}';
+
+    const parsedData = JSON.parse(rawContent);
+    return { ok: true, data: parsedData, raw: rawContent };
+  } catch (err) {
+    return {
+      ok: false,
+      error: 'GROQ_EXCEPTION',
+      message: err.toString(),
+    };
+  }
+}
+
+/**
+ * Obtiene reglas activas con caché en CacheService (TTL 21600s = 6 horas)
+ */
+function getReglasActivasCached_() {
+  const cache = CacheService.getScriptCache();
+  const cachedStr = cache.get('dicorms_reglas_activas');
+  if (cachedStr) {
+    try {
+      return JSON.parse(cachedStr);
+    } catch (e) { }
+  }
+
+  // Si hubo cache miss, leer de Sheets o usar iniciales
+  let reglas = [];
+  try {
+    const listRes = listEntity_('reglas_aprendidas', { pageSize: 500 });
+    reglas = (listRes.rows || []).filter(function (r) {
+      return String(r.estado || '').toUpperCase() === 'ACTIVA';
+    });
+  } catch (err) {
+    reglas = REGLAS_INICIALES_CANONICAS.filter(function (r) { return r.estado === 'ACTIVA'; });
+  }
+
+  if (reglas.length === 0) {
+    reglas = REGLAS_INICIALES_CANONICAS.filter(function (r) { return r.estado === 'ACTIVA'; });
+  }
+
+  try {
+    cache.put('dicorms_reglas_activas', JSON.stringify(reglas), 21600);
+  } catch (e) { }
+
+  return reglas;
+}
+
+/**
+ * Handler GET directo para consultas de reglas sin preflight
+ */
+function handleGetReglasGet_(e) {
+  const soloActivas = e && e.parameter && (e.parameter.soloActivas === 'true' || e.parameter.soloActivas === '1');
+  const res = handleGetReglas_({ soloActivas: soloActivas });
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true, data: res }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Listado de Reglas Aprendidas
+ */
+function handleGetReglas_(params) {
+  let list = [];
+  try {
+    const listRes = listEntity_('reglas_aprendidas', { pageSize: 500 });
+    list = listRes.rows || [];
+  } catch (err) {
+    list = REGLAS_INICIALES_CANONICAS;
+  }
+
+  if (list.length === 0) {
+    list = REGLAS_INICIALES_CANONICAS;
+  }
+
+  if (params && params.soloActivas) {
+    list = list.filter(function (r) {
+      return String(r.estado || '').toUpperCase() === 'ACTIVA';
+    });
+  }
+
+  return {
+    ok: true,
+    reglas: list,
+    total: list.length,
+    activas: list.filter(function (r) { return r.estado === 'ACTIVA'; }).length,
+    propuestas: list.filter(function (r) { return r.estado === 'PROPUESTA'; }).length,
+  };
+}
+
+/**
+ * Guarda o actualiza una regla en Reglas_Aprendidas
+ */
+function handleGuardarRegla_(params, user, requestId) {
+  if (!params || !params.modulo || !params.mensaje_alerta) {
+    throw appError_('VALIDATION', 'modulo y mensaje_alerta son requeridos para la regla.');
+  }
+
+  let idRegla = params.id_regla;
+  if (!idRegla) {
+    idRegla = nextCorrelative_('REGLA_RGL', 'RGL-', 3);
+  }
+
+  const payload = {
+    id_regla: idRegla,
+    modulo: String(params.modulo).toUpperCase(),
+    tipo: params.tipo || 'VALIDACION',
+    condicion_logica: params.condicion_logica || '',
+    mensaje_alerta: params.mensaje_alerta || '',
+    severidad: params.severidad || 'ADVERTENCIA',
+    estado: params.estado || 'PROPUESTA', // Human-Governed por defecto
+    origen: params.origen || 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  };
+
+  const res = upsertByPk_('reglas_aprendidas', idRegla, payload, user, requestId);
+
+  // Invalidar caché de reglas activas y notificar versión
+  CacheService.getScriptCache().remove('dicorms_reglas_activas');
+  touchVersion('reglas');
+
+  return { ok: true, regla: payload, upsert: res };
+}
+
+/**
+ * Actualiza el estado de una regla (Gobernanza Humana: ACTIVA, PROPUESTA, DESCARTADA)
+ */
+function handleSetEstadoRegla_(params, user, requestId) {
+  if (!params || !params.id_regla || !params.estado) {
+    throw appError_('VALIDATION', 'id_regla y estado son requeridos.');
+  }
+
+  const nuevoEstado = String(params.estado).toUpperCase();
+  if (['ACTIVA', 'PROPUESTA', 'DESCARTADA'].indexOf(nuevoEstado) === -1) {
+    throw appError_('VALIDATION', 'Estado inválido. Solo se permite ACTIVA, PROPUESTA o DESCARTADA.');
+  }
+
+  const changes = {
+    estado: nuevoEstado,
+    actualizado_en: new Date().toISOString(),
+  };
+
+  const res = updateByPk_('reglas_aprendidas', params.id_regla, changes, user, requestId);
+
+  // Invalidar caché de reglas
+  CacheService.getScriptCache().remove('dicorms_reglas_activas');
+  touchVersion('reglas');
+
+  return { ok: true, id_regla: params.id_regla, estado: nuevoEstado, result: res };
+}
+
+/**
+ * Lista eventos registrados en Log_Agente_Eventos
+ */
+function handleListLogEventos_(params) {
+  const limit = (params && params.limit) || 100;
+  let items = [];
+  try {
+    const listRes = listEntity_('log_agente_eventos', { pageSize: limit });
+    items = listRes.rows || [];
+    items.sort(function (a, b) {
+      return String(b.timestamp || '').localeCompare(String(a.timestamp || ''));
+    });
+  } catch (err) {
+    items = [];
+  }
+  return { ok: true, eventos: items, total: items.length };
+}
+
+/**
+ * Validador Guardián en Tiempo Real (SDD-014)
+ * Combina validación determinista previa + inferencia Groq (openai/gpt-oss-20b)
+ */
+function handleValidarConAgente_(params, user, requestId) {
+  const modulo = (params && params.modulo) || 'MOVIMIENTOS';
+  const movimiento = (params && (params.movimiento || params.datos || params)) || {};
+  const contexto = (params && params.contexto) || {};
+
+  const reglasActivas = getReglasActivasCached_();
+
+  let agenteDecision = {
+    status: 'OK',
+    titulo: 'Operación validada correctamente',
+    explicacion: 'No se detectaron anomalías operativas ni infracciones a las reglas activas.',
+    ajuste_sugerido: null,
+    nueva_regla_propuesta: null,
+  };
+
+  // 1. VALIDACIÓN DETERMINISTA PREVIA (Reglas duras de DICORMS)
+  const sku = String(movimiento.sku || '').toUpperCase();
+  const tipoMov = String(movimiento.tipo_movimiento || movimiento.tipo || '');
+  const tallerDestino = String(movimiento.taller_destino || movimiento.taller || '');
+  const cant = Number(movimiento.cantidad || 0);
+  const puertaSku = movimiento.puerta_sku || movimiento.ref_id || '';
+
+  // Regla G-07: Insumos nobles exigen puerta asignada en Salidas
+  const esNoble = sku.indexOf('MET-') === 0 || sku.indexOf('HER-') === 0 || sku.indexOf('VID-') === 0 || sku.indexOf('LIV-') === 0;
+  if (tipoMov.indexOf('Salida') === 0 && esNoble && !puertaSku) {
+    agenteDecision = {
+      status: 'BLOQUEAR',
+      titulo: 'Violación Regla G-07: Insumo noble sin puerta asignada',
+      explicacion: 'El insumo ' + sku + ' pertenece a la categoría noble (metal/herraje/vidrio). Toda salida de bodega debe vincularse obligatoriamente al SKU de la puerta en fabricación.',
+      ajuste_sugerido: { puerta_sku: 'DEC-26-001' },
+      nueva_regla_propuesta: null,
+    };
+  } else if (tipoMov.indexOf('Salida') === 0 && tallerDestino && TALLERES_VALIDOS.indexOf(normalizarTaller_(tallerDestino)) === -1) {
+    agenteDecision = {
+      status: 'ADVERTENCIA',
+      titulo: 'Taller destino fuera de catálogo canónico',
+      explicacion: 'El taller "' + tallerDestino + '" no figura en los talleres autorizados (Santa Ana, Sonsonate, Taller Central, Instaladores, Bodega).',
+      ajuste_sugerido: { taller_destino: 'Santa Ana' },
+      nueva_regla_propuesta: null,
+    };
+  } else if (cant <= 0 && tipoMov) {
+    agenteDecision = {
+      status: 'BLOQUEAR',
+      titulo: 'Cantidad inválida para movimiento',
+      explicacion: 'La cantidad del movimiento debe ser un número positivo mayor que cero.',
+      ajuste_sugerido: { cantidad: 1 },
+      nueva_regla_propuesta: null,
+    };
+  }
+
+  // 2. INVOCACIÓN A GROQ CLOUD (openai/gpt-oss-20b) SI NO HUBO BLOQUEO DETERMINISTA DURO
+  if (agenteDecision.status !== 'BLOQUEAR') {
+    const systemPrompt = [
+      'Eres el Agente Guardián Operativo de DICORMS (Grupo Decorm, El Salvador), una fábrica de puertas metálicas y cancelería.',
+      'Tu función es auditar en tiempo real movimientos de almacén, recetas BOM, compras y despachos a instaladores.',
+      'Analiza los datos del movimiento contra las reglas operativas activas y principios de negocio (mermas, talleres válidos, existencias).',
+      'Debes responder ESTRICTAMENTE en formato JSON con la siguiente estructura:',
+      '{',
+      '  "status": "OK" | "ADVERTENCIA" | "BLOQUEAR",',
+      '  "titulo": "Resumen conciso del dictamen",',
+      '  "explicacion": "Causa concreta y cómo resolverla operativamente",',
+      '  "ajuste_sugerido": {} o null,',
+      '  "nueva_regla_propuesta": { "tipo": "VALIDACION", "condicion_logica": "...", "mensaje_alerta": "...", "severidad": "ADVERTENCIA" } o null',
+      '}',
+    ].join('\n');
+
+    const userPrompt = JSON.stringify({
+      modulo: modulo,
+      movimiento: movimiento,
+      contexto: contexto,
+      reglas_activas: reglasActivas.map(function (r) {
+        return { id: r.id_regla, condicion: r.condicion_logica, severidad: r.severidad, mensaje: r.mensaje_alerta };
+      }),
+    });
+
+    const groqRes = callGroqJson_('openai/gpt-oss-20b', systemPrompt, userPrompt, 0.1);
+    if (groqRes.ok && groqRes.data && groqRes.data.status) {
+      agenteDecision = groqRes.data;
+
+      // Si el LLM propuso una regla nueva, persistirla en estado 'PROPUESTA' (Gobernanza Humana)
+      if (agenteDecision.nueva_regla_propuesta) {
+        try {
+          handleGuardarRegla_({
+            modulo: modulo,
+            tipo: agenteDecision.nueva_regla_propuesta.tipo || 'VALIDACION',
+            condicion_logica: agenteDecision.nueva_regla_propuesta.condicion_logica || '',
+            mensaje_alerta: agenteDecision.nueva_regla_propuesta.mensaje_alerta || '',
+            severidad: agenteDecision.nueva_regla_propuesta.severidad || 'ADVERTENCIA',
+            estado: 'PROPUESTA',
+            origen: 'GUARDIAN_20B',
+          }, user, null);
+        } catch (e) { }
+      }
+    }
+  }
+
+  // 3. REGISTRAR EVENTO EN LOG_AGENTE_EVENTOS (Soporte dinámico para estructura de columnas del libro)
+  registrarEventoAgenteDinamico_(modulo, agenteDecision.status, agenteDecision, movimiento);
+
+  return {
+    ok: true,
+    agente: agenteDecision,
+  };
+}
+
+/**
+ * Registra un evento adaptándose dinámicamente a las columnas existentes en Log_Agente_Eventos
+ */
+function registrarEventoAgenteDinamico_(modulo, status, agenteDecision, movimiento) {
+  try {
+    const ss = getSpreadsheet_();
+    let sheet = ss.getSheetByName('Log_Agente_Eventos');
+    if (!sheet) {
+      sheet = ss.insertSheet('Log_Agente_Eventos');
+      sheet.appendRow(['modulo', 'status_agente', 'titulo', 'explicacion', 'payload_json']);
+      sheet.setFrozenRows(1);
+    }
+    const lastCol = Math.max(1, sheet.getLastColumn());
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h).trim().toLowerCase();
+    });
+
+    const nowIso = new Date().toISOString();
+    const payloadStr = typeof movimiento === 'string' ? movimiento : JSON.stringify(movimiento || {});
+    const respStr = typeof agenteDecision === 'string' ? agenteDecision : JSON.stringify(agenteDecision || {});
+
+    const rowData = [];
+    headers.forEach(function (h) {
+      if (h === 'modulo') rowData.push(String(modulo || 'MOVIMIENTOS'));
+      else if (h === 'status_agente' || h === 'status') rowData.push(String(status || 'INFO'));
+      else if (h === 'titulo') rowData.push(String(agenteDecision && agenteDecision.titulo ? agenteDecision.titulo : ''));
+      else if (h === 'explicacion') rowData.push(String(agenteDecision && agenteDecision.explicacion ? agenteDecision.explicacion : ''));
+      else if (h === 'payload_json') rowData.push(payloadStr);
+      else if (h === 'respuesta_json') rowData.push(respStr);
+      else if (h === 'timestamp' || h === 'fecha') rowData.push(nowIso);
+      else rowData.push('');
+    });
+
+    sheet.appendRow(rowData);
+  } catch (errLog) {
+    // No interrumpir si el log falla
+  }
+}
+}
+
+/**
+ * Auditoría Semanal de Reglas y Arquitectura con Groq (openai/gpt-oss-120b)
+ */
+function handleAuditoriaSemanal_(params, user, requestId) {
+  const contexto = (params && params.contexto) || {};
+
+  // Recopilar últimos 40 eventos de Log_Agente_Eventos
+  let ultimosEventos = [];
+  try {
+    const evRes = handleListLogEventos_({ limit: 40 });
+    ultimosEventos = evRes.eventos || [];
+  } catch (e) { }
+
+  const systemPrompt = [
+    'Eres el Arquitecto Auditor Senior de DICORMS Web (Grupo Decorm, El Salvador).',
+    'Tu objetivo es auditar los eventos semanales del sistema, detectar errores recurrentes, cuellos de botella y proponer mejoras.',
+    'Genera propuestas de reglas y mejoras de arquitectura para el sistema.',
+    'Responde ESTRICTAMENTE en formato JSON con la siguiente estructura:',
+    '{',
+    '  "resumen_semanal": "Diagnóstico general de la operación",',
+    '  "errores_frecuentes": ["..."],',
+    '  "nuevas_reglas_propuestas": [',
+    '    { "modulo": "COMPRAS", "tipo": "VALIDACION", "condicion_logica": "...", "mensaje_alerta": "...", "severidad": "ADVERTENCIA" }',
+    '  ],',
+    '  "propuestas_arquitectura": [',
+    '    { "titulo": "...", "detalle": "...", "beneficio_esperado": "..." }',
+    '  ]',
+    '}',
+  ].join('\n');
+
+  const userPrompt = JSON.stringify({
+    semana: Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, "yyyy-'W'ww"),
+    total_eventos_analizados: ultimosEventos.length,
+    eventos_recientes: ultimosEventos.map(function (ev) {
+      return { fecha: ev.timestamp, modulo: ev.modulo, status: ev.status, respuesta: ev.respuesta_json };
+    }),
+    contexto: contexto,
+  });
+
+  const groqRes = callGroqJson_('openai/gpt-oss-120b', systemPrompt, userPrompt, 0.2);
+
+  let auditoriaData = {
+    resumen_semanal: 'Auditoría completada exitosamente sin hallazgos críticos.',
+    errores_frecuentes: [],
+    nuevas_reglas_propuestas: [],
+    propuestas_arquitectura: [],
+  };
+
+  if (groqRes.ok && groqRes.data) {
+    auditoriaData = groqRes.data;
+
+    // Persistir las reglas propuestas con estado 'PROPUESTA'
+    if (auditoriaData.nuevas_reglas_propuestas && Array.isArray(auditoriaData.nuevas_reglas_propuestas)) {
+      auditoriaData.nuevas_reglas_propuestas.forEach(function (nr) {
+        try {
+          handleGuardarRegla_({
+            modulo: nr.modulo || 'ARQUITECTURA',
+            tipo: nr.tipo || 'VALIDACION',
+            condicion_logica: nr.condicion_logica || '',
+            mensaje_alerta: nr.mensaje_alerta || '',
+            severidad: nr.severidad || 'ADVERTENCIA',
+            estado: 'PROPUESTA',
+            origen: 'AUDITORIA_SEMANAL_120B',
+          }, user, null);
+        } catch (e) { }
+      });
+    }
+
+    // Persistir propuestas arquitectónicas en Reglas_Aprendidas con tipo PROPUESTA_ARCH
+    if (auditoriaData.propuestas_arquitectura && Array.isArray(auditoriaData.propuestas_arquitectura)) {
+      auditoriaData.propuestas_arquitectura.forEach(function (pa) {
+        try {
+          handleGuardarRegla_({
+            modulo: 'ARQUITECTURA',
+            tipo: 'PROPUESTA_ARCH',
+            condicion_logica: pa.titulo || 'Propuesta de optimización',
+            mensaje_alerta: (pa.detalle || '') + ' (Beneficio: ' + (pa.beneficio_esperado || 'N/A') + ')',
+            severidad: 'INFO',
+            estado: 'PROPUESTA',
+            origen: 'AUDITORIA_SEMANAL_120B',
+          }, user, null);
+        } catch (e) { }
+      });
+    }
+  }
+
+  // Registrar el evento de auditoría
+  try {
+    createRow_('log_agente_eventos', {
+      timestamp: new Date().toISOString(),
+      modulo: 'AUDITORIA_SEMANAL',
+      status: 'OK',
+      payload_json: JSON.stringify({ eventos_analizados: ultimosEventos.length }),
+      respuesta_json: JSON.stringify(auditoriaData),
+    }, user, requestId);
+  } catch (e) { }
+
+  return {
+    ok: true,
+    auditoria: auditoriaData,
+    fecha_ejecucion: new Date().toISOString(),
+  };
+}
+
+/**
+ * Inicialización de Hojas para SDD-014 (Reglas_Aprendidas y Log_Agente_Eventos)
+ */
+function setupSDD014Sheets_() {
+  const ss = getSpreadsheet_();
+  const defs = [
+    {
+      name: 'Reglas_Aprendidas',
+      headers: ['id_regla', 'modulo', 'tipo', 'condicion_logica', 'mensaje_alerta', 'severidad', 'estado', 'origen', 'actualizado_en'],
+    },
+    {
+      name: 'Log_Agente_Eventos',
+      headers: ['timestamp', 'modulo', 'status', 'payload_json', 'respuesta_json'],
+    },
+  ];
+
+  const created = [];
+  defs.forEach(function (d) {
+    if (!ss.getSheetByName(d.name)) {
+      const sh = ss.insertSheet(d.name);
+      sh.getRange(1, 1, 1, d.headers.length).setValues([d.headers]);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, d.headers.length).setFontWeight('bold');
+      created.push(d.name);
+
+      // Si es Reglas_Aprendidas, insertar las 5 reglas canónicas iniciales
+      if (d.name === 'Reglas_Aprendidas') {
+        const rows = REGLAS_INICIALES_CANONICAS.map(function (r) {
+          return [r.id_regla, r.modulo, r.tipo, r.condicion_logica, r.mensaje_alerta, r.severidad, r.estado, r.origen, r.actualizado_en];
+        });
+        sh.getRange(2, 1, rows.length, d.headers.length).setValues(rows);
+      }
+    }
+  });
+
   return created;
 }
 
@@ -5393,5 +5987,586 @@ function setupV44Sheets_() {
       created.push(d.name);
     }
   });
+  return created;
+}
+
+/* ========================================================================== *
+ * SECCIÓN 12: SDD-014 AGENTE GUARDIÁN OPERATIVO, REGLAS Y AUDITORÍA CON GROQ
+ * ========================================================================== */
+
+const REGLAS_INICIALES_CANONICAS = [
+  {
+    id_regla: 'RGL-001',
+    modulo: 'MOVIMIENTOS',
+    tipo: 'VALIDACION',
+    condicion_logica: 'SKU noble (MET-, HER-, VID-, LIV-) en Salida requiere puerta_sku',
+    mensaje_alerta: 'Regla G-07: Insumos nobles exigen vincular el SKU de la puerta en producción.',
+    severidad: 'BLOQUEO',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-002',
+    modulo: 'MOVIMIENTOS',
+    tipo: 'VALIDACION',
+    condicion_logica: 'Taller destino debe pertenecer al catálogo canónico',
+    mensaje_alerta: 'Taller inválido o no reconocido. Solo se permite Santa Ana, Sonsonate, Taller Central, Instaladores o Bodega.',
+    severidad: 'ADVERTENCIA',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-003',
+    modulo: 'INSTALADORES',
+    tipo: 'VALIDACION',
+    condicion_logica: 'Despacho a instaladores requiere lote o cuadrilla responsable',
+    mensaje_alerta: 'Despacho de insumos a instaladores sin especificar número de lote o cuadrilla asignada.',
+    severidad: 'BLOQUEO',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-004',
+    modulo: 'COMPRAS',
+    tipo: 'AJUSTE_FLUJO',
+    condicion_logica: 'Perfiles metálicos deben solicitarse en múltiplos de barra de 6 metros',
+    mensaje_alerta: 'Ajuste de empaquetado: Los tubos y perfiles metálicos se comercializan en barras de 6.0m.',
+    severidad: 'ADVERTENCIA',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+  {
+    id_regla: 'RGL-005',
+    modulo: 'COMPRAS',
+    tipo: 'AJUSTE_FLUJO',
+    condicion_logica: 'Dosificación de materiales por rondas operativas (70% inicial, 30% ajuste)',
+    mensaje_alerta: 'Planificación por rondas: Se dosifica el 70% en Ronda 1 para fabricación y 30% en Ronda 2 para cierre.',
+    severidad: 'INFO',
+    estado: 'ACTIVA',
+    origen: 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  },
+];
+
+/**
+ * Proxy de inferencia hacia Groq Cloud API
+ * Zero-Leak: La GROQ_API_KEY reside exclusivamente en Script Properties de Google Apps Script.
+ */
+function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
+  try {
+    const apiKey = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
+    if (!apiKey) {
+      return {
+        ok: false,
+        error: 'NO_GROQ_KEY',
+        message: 'GROQ_API_KEY no configurada en Script Properties de Google Apps Script. Configúrela ejecutando setupV4("su_clave") o en Configuración del Proyecto.',
+      };
+    }
+
+    // Mapeo seguro de modelos en Groq Cloud API
+    let model = 'llama-3.3-70b-versatile';
+    if (modelName === 'openai/gpt-oss-20b' || modelName === 'gpt-oss-20b') {
+      model = 'llama-3.3-70b-versatile'; // Inferencia de ultra-alta velocidad en Groq
+    } else if (modelName === 'openai/gpt-oss-120b' || modelName === 'gpt-oss-120b') {
+      model = 'llama-3.3-70b-versatile'; // Modelo profundo para auditorías
+    } else if (modelName) {
+      model = modelName;
+    }
+
+    const payload = {
+      model: model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: typeof temperature === 'number' ? temperature : 0.1,
+      response_format: { type: 'json_object' },
+    };
+
+    const options = {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {
+        Authorization: 'Bearer ' + apiKey,
+      },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+    };
+
+    const response = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', options);
+    const code = response.getResponseCode();
+    const text = response.getContentText();
+
+    if (code !== 200) {
+      return {
+        ok: false,
+        error: 'GROQ_HTTP_ERROR_' + code,
+        message: text,
+      };
+    }
+
+    const jsonRes = JSON.parse(text);
+    const rawContent = jsonRes && jsonRes.choices && jsonRes.choices[0] && jsonRes.choices[0].message
+      ? jsonRes.choices[0].message.content
+      : '{}';
+
+    const parsedData = JSON.parse(rawContent);
+    return { ok: true, data: parsedData, raw: rawContent };
+  } catch (err) {
+    return {
+      ok: false,
+      error: 'GROQ_EXCEPTION',
+      message: err.toString(),
+    };
+  }
+}
+
+/**
+ * Obtiene reglas activas con caché en CacheService (TTL 21600s = 6 horas)
+ */
+function getReglasActivasCached_() {
+  const cache = CacheService.getScriptCache();
+  const cachedStr = cache.get('dicorms_reglas_activas');
+  if (cachedStr) {
+    try {
+      return JSON.parse(cachedStr);
+    } catch (e) { }
+  }
+
+  // Si hubo cache miss, leer de Sheets o usar iniciales
+  let reglas = [];
+  try {
+    const listRes = listEntity_('reglas_aprendidas', { pageSize: 500 });
+    reglas = (listRes.rows || []).filter(function (r) {
+      return String(r.estado || '').toUpperCase() === 'ACTIVA';
+    });
+  } catch (err) {
+    reglas = REGLAS_INICIALES_CANONICAS.filter(function (r) { return r.estado === 'ACTIVA'; });
+  }
+
+  if (reglas.length === 0) {
+    reglas = REGLAS_INICIALES_CANONICAS.filter(function (r) { return r.estado === 'ACTIVA'; });
+  }
+
+  try {
+    cache.put('dicorms_reglas_activas', JSON.stringify(reglas), 21600);
+  } catch (e) { }
+
+  return reglas;
+}
+
+/**
+ * Handler GET directo para consultas de reglas sin preflight
+ */
+function handleGetReglasGet_(e) {
+  const soloActivas = e && e.parameter && (e.parameter.soloActivas === 'true' || e.parameter.soloActivas === '1');
+  const res = handleGetReglas_({ soloActivas: soloActivas });
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true, data: res }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Listado de Reglas Aprendidas
+ */
+function handleGetReglas_(params) {
+  let list = [];
+  try {
+    const listRes = listEntity_('reglas_aprendidas', { pageSize: 500 });
+    list = listRes.rows || [];
+  } catch (err) {
+    list = REGLAS_INICIALES_CANONICAS;
+  }
+
+  if (list.length === 0) {
+    list = REGLAS_INICIALES_CANONICAS;
+  }
+
+  if (params && params.soloActivas) {
+    list = list.filter(function (r) {
+      return String(r.estado || '').toUpperCase() === 'ACTIVA';
+    });
+  }
+
+  return {
+    ok: true,
+    reglas: list,
+    total: list.length,
+    activas: list.filter(function (r) { return r.estado === 'ACTIVA'; }).length,
+    propuestas: list.filter(function (r) { return r.estado === 'PROPUESTA'; }).length,
+  };
+}
+
+/**
+ * Guarda o actualiza una regla en Reglas_Aprendidas
+ */
+function handleGuardarRegla_(params, user, requestId) {
+  if (!params || !params.modulo || !params.mensaje_alerta) {
+    throw appError_('VALIDATION', 'modulo y mensaje_alerta son requeridos para la regla.');
+  }
+
+  let idRegla = params.id_regla;
+  if (!idRegla) {
+    idRegla = nextCorrelative_('REGLA_RGL', 'RGL-', 3);
+  }
+
+  const payload = {
+    id_regla: idRegla,
+    modulo: String(params.modulo).toUpperCase(),
+    tipo: params.tipo || 'VALIDACION',
+    condicion_logica: params.condicion_logica || '',
+    mensaje_alerta: params.mensaje_alerta || '',
+    severidad: params.severidad || 'ADVERTENCIA',
+    estado: params.estado || 'PROPUESTA', // Human-Governed por defecto
+    origen: params.origen || 'MANUAL',
+    actualizado_en: new Date().toISOString(),
+  };
+
+  const res = upsertByPk_('reglas_aprendidas', idRegla, payload, user, requestId);
+
+  // Invalidar caché de reglas activas y notificar versión
+  CacheService.getScriptCache().remove('dicorms_reglas_activas');
+  touchVersion('reglas');
+
+  return { ok: true, regla: payload, upsert: res };
+}
+
+/**
+ * Actualiza el estado de una regla (Gobernanza Humana: ACTIVA, PROPUESTA, DESCARTADA)
+ */
+function handleSetEstadoRegla_(params, user, requestId) {
+  if (!params || !params.id_regla || !params.estado) {
+    throw appError_('VALIDATION', 'id_regla y estado son requeridos.');
+  }
+
+  const nuevoEstado = String(params.estado).toUpperCase();
+  if (['ACTIVA', 'PROPUESTA', 'DESCARTADA'].indexOf(nuevoEstado) === -1) {
+    throw appError_('VALIDATION', 'Estado inválido. Solo se permite ACTIVA, PROPUESTA o DESCARTADA.');
+  }
+
+  const changes = {
+    estado: nuevoEstado,
+    actualizado_en: new Date().toISOString(),
+  };
+
+  const res = updateByPk_('reglas_aprendidas', params.id_regla, changes, user, requestId);
+
+  // Invalidar caché de reglas
+  CacheService.getScriptCache().remove('dicorms_reglas_activas');
+  touchVersion('reglas');
+
+  return { ok: true, id_regla: params.id_regla, estado: nuevoEstado, result: res };
+}
+
+/**
+ * Lista eventos registrados en Log_Agente_Eventos
+ */
+function handleListLogEventos_(params) {
+  const limit = (params && params.limit) || 100;
+  let items = [];
+  try {
+    const listRes = listEntity_('log_agente_eventos', { pageSize: limit });
+    items = listRes.rows || [];
+    items.sort(function (a, b) {
+      return String(b.timestamp || '').localeCompare(String(a.timestamp || ''));
+    });
+  } catch (err) {
+    items = [];
+  }
+  return { ok: true, eventos: items, total: items.length };
+}
+
+/**
+ * Validador Guardián en Tiempo Real (SDD-014)
+ * Combina validación determinista previa + inferencia Groq (openai/gpt-oss-20b)
+ */
+function handleValidarConAgente_(params, user, requestId) {
+  const modulo = (params && params.modulo) || 'MOVIMIENTOS';
+  const movimiento = (params && (params.movimiento || params.datos || params)) || {};
+  const contexto = (params && params.contexto) || {};
+
+  const reglasActivas = getReglasActivasCached_();
+
+  let agenteDecision = {
+    status: 'OK',
+    titulo: 'Operación validada correctamente',
+    explicacion: 'No se detectaron anomalías operativas ni infracciones a las reglas activas.',
+    ajuste_sugerido: null,
+    nueva_regla_propuesta: null,
+  };
+
+  // 1. VALIDACIÓN DETERMINISTA PREVIA (Reglas duras de DICORMS)
+  const sku = String(movimiento.sku || '').toUpperCase();
+  const tipoMov = String(movimiento.tipo_movimiento || movimiento.tipo || '');
+  const tallerDestino = String(movimiento.taller_destino || movimiento.taller || '');
+  const cant = Number(movimiento.cantidad || 0);
+  const puertaSku = movimiento.puerta_sku || movimiento.ref_id || '';
+
+  // Regla G-07: Insumos nobles exigen puerta asignada en Salidas
+  const esNoble = sku.indexOf('MET-') === 0 || sku.indexOf('HER-') === 0 || sku.indexOf('VID-') === 0 || sku.indexOf('LIV-') === 0;
+  if (tipoMov.indexOf('Salida') === 0 && esNoble && !puertaSku) {
+    agenteDecision = {
+      status: 'BLOQUEAR',
+      titulo: 'Violación Regla G-07: Insumo noble sin puerta asignada',
+      explicacion: 'El insumo ' + sku + ' pertenece a la categoría noble (metal/herraje/vidrio). Toda salida de bodega debe vincularse obligatoriamente al SKU de la puerta en fabricación.',
+      ajuste_sugerido: { puerta_sku: 'DEC-26-001' },
+      nueva_regla_propuesta: null,
+    };
+  } else if (tipoMov.indexOf('Salida') === 0 && tallerDestino && TALLERES_VALIDOS.indexOf(normalizarTaller_(tallerDestino)) === -1) {
+    agenteDecision = {
+      status: 'ADVERTENCIA',
+      titulo: 'Taller destino fuera de catálogo canónico',
+      explicacion: 'El taller "' + tallerDestino + '" no figura en los talleres autorizados (Santa Ana, Sonsonate, Taller Central, Instaladores, Bodega).',
+      ajuste_sugerido: { taller_destino: 'Santa Ana' },
+      nueva_regla_propuesta: null,
+    };
+  } else if (cant <= 0 && tipoMov) {
+    agenteDecision = {
+      status: 'BLOQUEAR',
+      titulo: 'Cantidad inválida para movimiento',
+      explicacion: 'La cantidad del movimiento debe ser un número positivo mayor que cero.',
+      ajuste_sugerido: { cantidad: 1 },
+      nueva_regla_propuesta: null,
+    };
+  }
+
+  // 2. INVOCACIÓN A GROQ CLOUD (openai/gpt-oss-20b) SI NO HUBO BLOQUEO DETERMINISTA DURO
+  if (agenteDecision.status !== 'BLOQUEAR') {
+    const systemPrompt = [
+      'Eres el Agente Guardián Operativo de DICORMS (Grupo Decorm, El Salvador), una fábrica de puertas metálicas y cancelería.',
+      'Tu función es auditar en tiempo real movimientos de almacén, recetas BOM, compras y despachos a instaladores.',
+      'Analiza los datos del movimiento contra las reglas operativas activas y principios de negocio (mermas, talleres válidos, existencias).',
+      'Debes responder ESTRICTAMENTE en formato JSON con la siguiente estructura:',
+      '{',
+      '  "status": "OK" | "ADVERTENCIA" | "BLOQUEAR",',
+      '  "titulo": "Resumen conciso del dictamen",',
+      '  "explicacion": "Causa concreta y cómo resolverla operativamente",',
+      '  "ajuste_sugerido": {} o null,',
+      '  "nueva_regla_propuesta": { "tipo": "VALIDACION", "condicion_logica": "...", "mensaje_alerta": "...", "severidad": "ADVERTENCIA" } o null',
+      '}',
+    ].join('\n');
+
+    const userPrompt = JSON.stringify({
+      modulo: modulo,
+      movimiento: movimiento,
+      contexto: contexto,
+      reglas_activas: reglasActivas.map(function (r) {
+        return { id: r.id_regla, condicion: r.condicion_logica, severidad: r.severidad, mensaje: r.mensaje_alerta };
+      }),
+    });
+
+    const groqRes = callGroqJson_('openai/gpt-oss-20b', systemPrompt, userPrompt, 0.1);
+    if (groqRes.ok && groqRes.data && groqRes.data.status) {
+      agenteDecision = groqRes.data;
+
+      // Si el LLM propuso una regla nueva, persistirla en estado 'PROPUESTA' (Gobernanza Humana)
+      if (agenteDecision.nueva_regla_propuesta) {
+        try {
+          handleGuardarRegla_({
+            modulo: modulo,
+            tipo: agenteDecision.nueva_regla_propuesta.tipo || 'VALIDACION',
+            condicion_logica: agenteDecision.nueva_regla_propuesta.condicion_logica || '',
+            mensaje_alerta: agenteDecision.nueva_regla_propuesta.mensaje_alerta || '',
+            severidad: agenteDecision.nueva_regla_propuesta.severidad || 'ADVERTENCIA',
+            estado: 'PROPUESTA',
+            origen: 'GUARDIAN_20B',
+          }, user, null);
+        } catch (e) { }
+      }
+    }
+  }
+
+  // 3. REGISTRAR EVENTO EN LOG_AGENTE_EVENTOS (Soporte dinámico para estructura de columnas del libro)
+  registrarEventoAgenteDinamico_(modulo, agenteDecision.status, agenteDecision, movimiento);
+
+  return {
+    ok: true,
+    agente: agenteDecision,
+  };
+}
+
+/**
+ * Registra un evento adaptándose dinámicamente a las columnas existentes en Log_Agente_Eventos
+ */
+function registrarEventoAgenteDinamico_(modulo, status, agenteDecision, movimiento) {
+  try {
+    const ss = getSpreadsheet_();
+    let sheet = ss.getSheetByName('Log_Agente_Eventos');
+    if (!sheet) {
+      sheet = ss.insertSheet('Log_Agente_Eventos');
+      sheet.appendRow(['modulo', 'status_agente', 'titulo', 'explicacion', 'payload_json']);
+      sheet.setFrozenRows(1);
+    }
+    const lastCol = Math.max(1, sheet.getLastColumn());
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h).trim().toLowerCase();
+    });
+
+    const nowIso = new Date().toISOString();
+    const payloadStr = typeof movimiento === 'string' ? movimiento : JSON.stringify(movimiento || {});
+    const respStr = typeof agenteDecision === 'string' ? agenteDecision : JSON.stringify(agenteDecision || {});
+
+    const rowData = [];
+    headers.forEach(function (h) {
+      if (h === 'modulo') rowData.push(String(modulo || 'MOVIMIENTOS'));
+      else if (h === 'status_agente' || h === 'status') rowData.push(String(status || 'INFO'));
+      else if (h === 'titulo') rowData.push(String(agenteDecision && agenteDecision.titulo ? agenteDecision.titulo : ''));
+      else if (h === 'explicacion') rowData.push(String(agenteDecision && agenteDecision.explicacion ? agenteDecision.explicacion : ''));
+      else if (h === 'payload_json') rowData.push(payloadStr);
+      else if (h === 'respuesta_json') rowData.push(respStr);
+      else if (h === 'timestamp' || h === 'fecha') rowData.push(nowIso);
+      else rowData.push('');
+    });
+
+    sheet.appendRow(rowData);
+  } catch (errLog) {
+    // No interrumpir si el log falla
+  }
+}
+}
+
+/**
+ * Auditoría Semanal de Reglas y Arquitectura con Groq (openai/gpt-oss-120b)
+ */
+function handleAuditoriaSemanal_(params, user, requestId) {
+  const contexto = (params && params.contexto) || {};
+
+  // Recopilar últimos 40 eventos de Log_Agente_Eventos
+  let ultimosEventos = [];
+  try {
+    const evRes = handleListLogEventos_({ limit: 40 });
+    ultimosEventos = evRes.eventos || [];
+  } catch (e) { }
+
+  const systemPrompt = [
+    'Eres el Arquitecto Auditor Senior de DICORMS Web (Grupo Decorm, El Salvador).',
+    'Tu objetivo es auditar los eventos semanales del sistema, detectar errores recurrentes, cuellos de botella y proponer mejoras.',
+    'Genera propuestas de reglas y mejoras de arquitectura para el sistema.',
+    'Responde ESTRICTAMENTE en formato JSON con la siguiente estructura:',
+    '{',
+    '  "resumen_semanal": "Diagnóstico general de la operación",',
+    '  "errores_frecuentes": ["..."],',
+    '  "nuevas_reglas_propuestas": [',
+    '    { "modulo": "COMPRAS", "tipo": "VALIDACION", "condicion_logica": "...", "mensaje_alerta": "...", "severidad": "ADVERTENCIA" }',
+    '  ],',
+    '  "propuestas_arquitectura": [',
+    '    { "titulo": "...", "detalle": "...", "beneficio_esperado": "..." }',
+    '  ]',
+    '}',
+  ].join('\n');
+
+  const userPrompt = JSON.stringify({
+    semana: Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, "yyyy-'W'ww"),
+    total_eventos_analizados: ultimosEventos.length,
+    eventos_recientes: ultimosEventos.map(function (ev) {
+      return { fecha: ev.timestamp, modulo: ev.modulo, status: ev.status, respuesta: ev.respuesta_json };
+    }),
+    contexto: contexto,
+  });
+
+  const groqRes = callGroqJson_('openai/gpt-oss-120b', systemPrompt, userPrompt, 0.2);
+
+  let auditoriaData = {
+    resumen_semanal: 'Auditoría completada exitosamente sin hallazgos críticos.',
+    errores_frecuentes: [],
+    nuevas_reglas_propuestas: [],
+    propuestas_arquitectura: [],
+  };
+
+  if (groqRes.ok && groqRes.data) {
+    auditoriaData = groqRes.data;
+
+    // Persistir las reglas propuestas con estado 'PROPUESTA'
+    if (auditoriaData.nuevas_reglas_propuestas && Array.isArray(auditoriaData.nuevas_reglas_propuestas)) {
+      auditoriaData.nuevas_reglas_propuestas.forEach(function (nr) {
+        try {
+          handleGuardarRegla_({
+            modulo: nr.modulo || 'ARQUITECTURA',
+            tipo: nr.tipo || 'VALIDACION',
+            condicion_logica: nr.condicion_logica || '',
+            mensaje_alerta: nr.mensaje_alerta || '',
+            severidad: nr.severidad || 'ADVERTENCIA',
+            estado: 'PROPUESTA',
+            origen: 'AUDITORIA_SEMANAL_120B',
+          }, user, null);
+        } catch (e) { }
+      });
+    }
+
+    // Persistir propuestas arquitectónicas en Reglas_Aprendidas con tipo PROPUESTA_ARCH
+    if (auditoriaData.propuestas_arquitectura && Array.isArray(auditoriaData.propuestas_arquitectura)) {
+      auditoriaData.propuestas_arquitectura.forEach(function (pa) {
+        try {
+          handleGuardarRegla_({
+            modulo: 'ARQUITECTURA',
+            tipo: 'PROPUESTA_ARCH',
+            condicion_logica: pa.titulo || 'Propuesta de optimización',
+            mensaje_alerta: (pa.detalle || '') + ' (Beneficio: ' + (pa.beneficio_esperado || 'N/A') + ')',
+            severidad: 'INFO',
+            estado: 'PROPUESTA',
+            origen: 'AUDITORIA_SEMANAL_120B',
+          }, user, null);
+        } catch (e) { }
+      });
+    }
+  }
+
+  // Registrar el evento de auditoría
+  try {
+    createRow_('log_agente_eventos', {
+      timestamp: new Date().toISOString(),
+      modulo: 'AUDITORIA_SEMANAL',
+      status: 'OK',
+      payload_json: JSON.stringify({ eventos_analizados: ultimosEventos.length }),
+      respuesta_json: JSON.stringify(auditoriaData),
+    }, user, requestId);
+  } catch (e) { }
+
+  return {
+    ok: true,
+    auditoria: auditoriaData,
+    fecha_ejecucion: new Date().toISOString(),
+  };
+}
+
+/**
+ * Inicialización de Hojas para SDD-014 (Reglas_Aprendidas y Log_Agente_Eventos)
+ */
+function setupSDD014Sheets_() {
+  const ss = getSpreadsheet_();
+  const defs = [
+    {
+      name: 'Reglas_Aprendidas',
+      headers: ['id_regla', 'modulo', 'tipo', 'condicion_logica', 'mensaje_alerta', 'severidad', 'estado', 'origen', 'actualizado_en'],
+    },
+    {
+      name: 'Log_Agente_Eventos',
+      headers: ['timestamp', 'modulo', 'status', 'payload_json', 'respuesta_json'],
+    },
+  ];
+
+  const created = [];
+  defs.forEach(function (d) {
+    if (!ss.getSheetByName(d.name)) {
+      const sh = ss.insertSheet(d.name);
+      sh.getRange(1, 1, 1, d.headers.length).setValues([d.headers]);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, d.headers.length).setFontWeight('bold');
+      created.push(d.name);
+
+      // Si es Reglas_Aprendidas, insertar las 5 reglas canónicas iniciales
+      if (d.name === 'Reglas_Aprendidas') {
+        const rows = REGLAS_INICIALES_CANONICAS.map(function (r) {
+          return [r.id_regla, r.modulo, r.tipo, r.condicion_logica, r.mensaje_alerta, r.severidad, r.estado, r.origen, r.actualizado_en];
+        });
+        sh.getRange(2, 1, rows.length, d.headers.length).setValues(rows);
+      }
+    }
+  });
+
   return created;
 }

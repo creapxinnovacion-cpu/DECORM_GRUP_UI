@@ -45,7 +45,7 @@ const SCRIPT_CONFIG = {
   IDEMPOTENCY_TTL_SEC: 21600,        // 6 horas en CacheService
   LOCK_TIMEOUT_MS: 30000,
   FACTOR_PEDIDO: 1.9,
-  VERSION: '4.4.0.0',
+  VERSION: '4.5.0.0',
   CAPACITY_BUFFER_ROWS: 50,
 };
 
@@ -767,6 +767,7 @@ const ROLE_PERMISSIONS = {
     'solicitud.generar', 'solicitud.list', 'solicitud.get', 'solicitud.update', 'solicitud.aprobar', 'solicitud.enviar',
     'recepcion.registrarSolicitud', 'control.cerrarSemana', 'bom.observaciones.list', 'bom.observaciones.create', 'tolerancia.get', 'calidad.bloqueos',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
+    'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
   ],
   bodega: [
     'auth.me', 'config.get',
@@ -784,13 +785,14 @@ const ROLE_PERMISSIONS = {
     'metalesPrecios.list',
     'solicitud.list', 'solicitud.get', 'recepcion.registrarSolicitud', 'bom.observaciones.create', 'bom.observaciones.list', 'tolerancia.get',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
+    'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
   ],
   taller: [
     'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'dashboard.get',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch',
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
     'bom.observaciones.create', 'bom.observaciones.list',
-    'agente.validar', 'agente.reglas.list',
+    'agente.validar', 'agente.reglas.list', 'validarConAgente', 'getReglas',
   ],
   lectura: [
     'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex',
@@ -884,11 +886,11 @@ function handleGetVersions(e) {
 
   const domains = rawDomains
     .split(',')
-    .map(function(d) { return d.trim(); })
+    .map(function (d) { return d.trim(); })
     .filter(Boolean);
 
   const versions = {};
-  domains.forEach(function(domain) {
+  domains.forEach(function (domain) {
     const val = cache.get('dicorms_ver_' + domain);
     versions[domain] = val || touchVersion(domain);
   });
@@ -978,101 +980,107 @@ function getRoutes_() {
 
     // --- SDD-014: AGENTE GUARDIÁN OPERATIVO, REGLAS Y AUDITORÍA GROQ ---
     'agente.validar': handleValidarConAgente_,
+    'validarConAgente': handleValidarConAgente_,
     'agente.reglas.list': handleGetReglas_,
+    'getReglas': handleGetReglas_,
     'agente.reglas.guardar': handleGuardarRegla_,
+    'guardarRegla': handleGuardarRegla_,
     'agente.reglas.setEstado': handleSetEstadoRegla_,
+    'estadoRegla': handleSetEstadoRegla_,
     'agente.auditoria': handleAuditoriaSemanal_,
+    'auditoriaSemanal': handleAuditoriaSemanal_,
     'agente.eventos.list': handleListLogEventos_,
+    'getEventos': handleListLogEventos_,
 
     'auth.login': handleAuthLogin_,
-    'auth.me': function(p, u) { return u; },
+    'auth.me': function (p, u) { return u; },
     'auth.updatePassword': handleAuthUpdatePassword_,
     'auth.cambiarPin': handleAuthUpdatePassword_,
     'config.get': handleConfigGet_,
     'schema.validate': handleSchemaValidate_,
 
-    'catalogo.list': function(p) { return listEntity_('catalogo', p); },
-    'catalogo.get': function(p) { return getByPk_('catalogo', p.sku); },
-    'catalogo.create': function(p, u, reqId) { return createCatalogo_(p, u, reqId); },
-    'catalogo.update': function(p, u, reqId) { return updateByPk_('catalogo', p.sku, p.changes, u, reqId); },
-    'catalogo.nextSku': function(p) { return nextCorrelative_('SKU_' + (p.prefijo || 'CON'), p.prefijo || 'CON', 3); },
+    'catalogo.list': function (p) { return listEntity_('catalogo', p); },
+    'catalogo.get': function (p) { return getByPk_('catalogo', p.sku); },
+    'catalogo.create': function (p, u, reqId) { return createCatalogo_(p, u, reqId); },
+    'catalogo.update': function (p, u, reqId) { return updateByPk_('catalogo', p.sku, p.changes, u, reqId); },
+    'catalogo.nextSku': function (p) { return nextCorrelative_('SKU_' + (p.prefijo || 'CON'), p.prefijo || 'CON', 3); },
     'catalogo.kardex': handleCatalogoKardex_,
 
-    'compras.list': function(p) { return listEntity_('compras', p); },
-    'compras.create': function(p, u, reqId) { return createCompra_(p, u, reqId); },
-    'compras.createBatch': function(p, u, reqId) { return createComprasBatch_(p, u, reqId); },
-    'compras.update': function(p, u, reqId) { return updateRowByIndex_('compras', p.rowNumber, p.changes, u, reqId); },
-    'compras.clear': function(p, u, reqId) { return clearRowByIndex_('compras', p.rowNumber, u, reqId); },
+    'compras.list': function (p) { return listEntity_('compras', p); },
+    'compras.create': function (p, u, reqId) { return createCompra_(p, u, reqId); },
+    'compras.createBatch': function (p, u, reqId) { return createComprasBatch_(p, u, reqId); },
+    'compras.update': function (p, u, reqId) { return updateRowByIndex_('compras', p.rowNumber, p.changes, u, reqId); },
+    'compras.clear': function (p, u, reqId) { return clearRowByIndex_('compras', p.rowNumber, u, reqId); },
     // Mantener la ruta sin bloquear la inicialización del resto de la API.
     // La importación DTE debe implementarse antes de habilitar esta operación.
-    'compras.importDte': function(params, user, requestId) {
+    'compras.importDte': function (params, user, requestId) {
       throw appError_('NOT_IMPLEMENTED',
         'La importación DTE aún no está implementada en este backend. No se registró ninguna compra.');
     },
 
-    'movimientos.list': function(p) { return listEntity_('movimientos', p); },
-    'movimientos.create': function(p, u, reqId) { return createMovimiento_(p, u, reqId); },
-    'movimientos.createBatch': function(p, u, reqId) { return createMovimientosBatch_(p, u, reqId); },
+    'movimientos.list': function (p) { return listEntity_('movimientos', p); },
+    'movimientos.create': function (p, u, reqId) { return createMovimiento_(p, u, reqId); },
+    'movimientos.createBatch': function (p, u, reqId) { return createMovimientosBatch_(p, u, reqId); },
     'movimientos.entregarAPuerta': handleEntregarAPuerta_,
-    'movimientos.update': function(p, u, reqId) { return updateRowByIndex_('movimientos', p.rowNumber, p.changes, u, reqId); },
-    'movimientos.clear': function(p, u, reqId) { return clearRowByIndex_('movimientos', p.rowNumber, u, reqId); },
+    'movimientos.update': function (p, u, reqId) { return updateRowByIndex_('movimientos', p.rowNumber, p.changes, u, reqId); },
+    'movimientos.clear': function (p, u, reqId) { return clearRowByIndex_('movimientos', p.rowNumber, u, reqId); },
 
-    'prestamos.list': function(p) { return listEntity_('prestamos', p); },
-    'prestamos.create': function(p, u, reqId) { return createPrestamo_(p, u, reqId); },
+    'prestamos.list': function (p) { return listEntity_('prestamos', p); },
+    'prestamos.create': function (p, u, reqId) { return createPrestamo_(p, u, reqId); },
     'prestamos.devolver': handleDevolverPrestamo_,
 
-    'seguimiento.list': function(p) { return listEntity_('seguimiento', p); },
+    'seguimiento.list': function (p) { return listEntity_('seguimiento', p); },
     'seguimiento.upsert': handleSeguimientoUpsert_,
-    'equivalencias.list': function(p) { return listEntity_('equivalencias', p); },
+    'equivalencias.list': function (p) { return listEntity_('equivalencias', p); },
     'equivalencias.confirmar': handleConfirmarEquivalencia_,
 
     'conciliacion.get': handleConciliacionGet_,
     'dashboard.get': handleDashboardGet_,
 
-    'puertas.list': function(p) { return listEntity_('agenda_puertas', p); },
-    'puertas.create': function(p, u, reqId) { return createRow_('agenda_puertas', p, u, reqId); },
-    'puertas.update': function(p, u, reqId) { return updateByPk_('agenda_puertas', p.sku_puerta, p.changes, u, reqId); },
+    'puertas.list': function (p) { return listEntity_('agenda_puertas', p); },
+    'puertas.create': function (p, u, reqId) { return createRow_('agenda_puertas', p, u, reqId); },
+    'puertas.update': function (p, u, reqId) { return updateByPk_('agenda_puertas', p.sku_puerta, p.changes, u, reqId); },
 
-    'instaladores.list': function(p) { return listEntity_('insumos_instaladores', p); },
-    'instaladores.create': function(p, u, reqId) { return createRow_('insumos_instaladores', p, u, reqId); },
+    'instaladores.list': function (p) { return listEntity_('insumos_instaladores', p); },
+    'instaladores.create': function (p, u, reqId) { return createRow_('insumos_instaladores', p, u, reqId); },
     'instaladores.createBatch': handleInstaladoresBatch_,
-    'instaladores.update': function(p, u, reqId) { return updateRowByIndex_('insumos_instaladores', p.rowNumber, p.changes, u, reqId); },
-    'instaladores.clear': function(p, u, reqId) { return clearRowByIndex_('insumos_instaladores', p.rowNumber, u, reqId); },
+    'instaladores.update': function (p, u, reqId) { return updateRowByIndex_('insumos_instaladores', p.rowNumber, p.changes, u, reqId); },
+    'instaladores.clear': function (p, u, reqId) { return clearRowByIndex_('insumos_instaladores', p.rowNumber, u, reqId); },
 
     // --- NUEVAS RUTAS v4.2 (SDD-011, SDD-012, SDD-010) ---
-    'ordenes.list': function(p) { return listEntity_('ordenes_compra', p); },
-    'ordenes.get': function(p) { return getByPk_('ordenes_compra', p.oc_id); },
-    'ordenes.create': function(p, u, reqId) { return createRow_('ordenes_compra', p, u, reqId); },
+    'ordenes.list': function (p) { return listEntity_('ordenes_compra', p); },
+    'ordenes.get': function (p) { return getByPk_('ordenes_compra', p.oc_id); },
+    'ordenes.create': function (p, u, reqId) { return createRow_('ordenes_compra', p, u, reqId); },
     'ordenes.createFromCotizacion': handleOrdenesCreateFromCotizacion_,
-    'ordenes.update': function(p, u, reqId) { return updateByPk_('ordenes_compra', p.oc_id, p.changes, u, reqId); },
+    'ordenes.update': function (p, u, reqId) { return updateByPk_('ordenes_compra', p.oc_id, p.changes, u, reqId); },
 
-    'recepciones.list': function(p) { return listEntity_('recepciones_bodega', p); },
+    'recepciones.list': function (p) { return listEntity_('recepciones_bodega', p); },
     'recepciones.create': handleRecepcionesCreate_,
 
-    'txn.list': function(p) { return listEntity_('_txn', p); },
-    'txn.get': function(p) { return getByPk_('_txn', p.operation_id); },
+    'txn.list': function (p) { return listEntity_('_txn', p); },
+    'txn.get': function (p) { return getByPk_('_txn', p.operation_id); },
 
     'compras.regularizarDte': handleComprasRegularizarDte_,
 
     // --- NUEVAS RUTAS v4.3: CRUD POLÍTICA SKU, CONTROL ERROR, VALIDACIÓN BOM Y METALES ---
-    'politica.list': function(p) { return listEntity_('politica_sku', p); },
-    'politica.get': function(p) { return getByPk_('politica_sku', p.sku); },
+    'politica.list': function (p) { return listEntity_('politica_sku', p); },
+    'politica.get': function (p) { return getByPk_('politica_sku', p.sku); },
     'politica.upsert': handlePoliticaSkuUpsert_,
-    'politica.clear': function(p, u, reqId) { return clearRowByIndex_('politica_sku', p.rowNumber, u, reqId); },
+    'politica.clear': function (p, u, reqId) { return clearRowByIndex_('politica_sku', p.rowNumber, u, reqId); },
 
-    'controlError.list': function(p) { return listEntity_('control_error', p); },
+    'controlError.list': function (p) { return listEntity_('control_error', p); },
     'controlError.create': handleControlErrorCreate_,
-    'controlError.update': function(p, u, reqId) { return updateRowByIndex_('control_error', p.rowNumber, p.changes, u, reqId); },
-    'controlError.clear': function(p, u, reqId) { return clearRowByIndex_('control_error', p.rowNumber, u, reqId); },
+    'controlError.update': function (p, u, reqId) { return updateRowByIndex_('control_error', p.rowNumber, p.changes, u, reqId); },
+    'controlError.clear': function (p, u, reqId) { return clearRowByIndex_('control_error', p.rowNumber, u, reqId); },
     'controlError.summary': handleControlErrorSummary_,
 
-    'bomValidacion.list': function(p) { return listEntity_('validacion_bom', p); },
+    'bomValidacion.list': function (p) { return listEntity_('validacion_bom', p); },
     'bomValidacion.create': handleBomValidacionCreate_,
-    'bomValidacion.update': function(p, u, reqId) { return updateByPk_('validacion_bom', p.validacion_id, p.changes, u, reqId); },
+    'bomValidacion.update': function (p, u, reqId) { return updateByPk_('validacion_bom', p.validacion_id, p.changes, u, reqId); },
     'bomValidacion.aprobar': handleBomValidacionAprobar_,
-    'bomValidacion.clear': function(p, u, reqId) { return clearRowByIndex_('validacion_bom', p.rowNumber, u, reqId); },
+    'bomValidacion.clear': function (p, u, reqId) { return clearRowByIndex_('validacion_bom', p.rowNumber, u, reqId); },
 
-    'metalesPrecios.list': function(p) { return listEntity_('metales_precios', p); },
+    'metalesPrecios.list': function (p) { return listEntity_('metales_precios', p); },
     'metalesPrecios.upsert': handleMetalesPreciosUpsert_,
 
     // --- NUEVAS RUTAS v4.4 (SDD-014: SOLICITUD SEMANAL, BLOQUEOS Y CIERRE CON APRENDIZAJE) ---
@@ -1084,8 +1092,8 @@ function getRoutes_() {
     'solicitud.enviar': handleSolicitudEnviar_,
     'recepcion.registrarSolicitud': handleRecepcionRegistrarSolicitud_,
     'control.cerrarSemana': handleControlCerrarSemana_,
-    'bom.observaciones.list': function(p) { return listEntity_('bom_observaciones', p); },
-    'bom.observaciones.create': function(p, u, reqId) { return createRow_('bom_observaciones', p, u, reqId); },
+    'bom.observaciones.list': function (p) { return listEntity_('bom_observaciones', p); },
+    'bom.observaciones.create': function (p, u, reqId) { return createRow_('bom_observaciones', p, u, reqId); },
     'tolerancia.get': handleToleranciaGet_,
     'calidad.bloqueos': handleCalidadBloqueos_,
   };
@@ -1142,7 +1150,7 @@ function firstFreeRow_(sh, def, cols) {
   const numRows = lastRow - def.firstRow + 1;
   const maxCol = sh.getLastColumn();
   const data = sh.getRange(def.firstRow, 1, numRows, maxCol).getValues();
-  const slotIndices = def.slotCols.map(function(sc) {
+  const slotIndices = def.slotCols.map(function (sc) {
     const cIdx = getColIdx_(cols, sc);
     if (!cIdx) throw appError_('SCHEMA_MISMATCH', 'Falta columna clave ' + sc + ' en ' + def.sheet);
     return cIdx - 1;
@@ -1155,7 +1163,7 @@ function firstFreeRow_(sh, def, cols) {
       totalRowIndex = def.firstRow + i;
       break;
     }
-    const isFree = slotIndices.every(function(idx) {
+    const isFree = slotIndices.every(function (idx) {
       const val = data[i][idx];
       return val === '' || val === null || val === undefined;
     });
@@ -1179,7 +1187,7 @@ function ensureCapacity_(sh, def, totalRowIndex) {
   sourceRange.copyTo(targetRange, SpreadsheetApp.CopyPasteType.PASTE_NORMAL, false);
 
   const cols = headerMap_(sh, def.headerRow);
-  Object.keys(def.inputs).forEach(function(apiKey) {
+  Object.keys(def.inputs).forEach(function (apiKey) {
     const colName = def.inputs[apiKey];
     const colIdx = getColIdx_(cols, colName);
     if (colIdx) {
@@ -1191,7 +1199,7 @@ function ensureCapacity_(sh, def, totalRowIndex) {
 }
 
 function writeInputs_(sh, row, cols, def, payload) {
-  Object.keys(def.inputs).forEach(function(apiKey) {
+  Object.keys(def.inputs).forEach(function (apiKey) {
     if (payload[apiKey] === undefined) return;
     const colName = def.inputs[apiKey];
     let colIdx = getColIdx_(cols, colName);
@@ -1216,7 +1224,7 @@ function readRow_(sh, row, cols, def) {
   const obj = { _rowNumber: row };
 
   const allMappings = Object.assign({}, def.inputs, def.computed);
-  Object.keys(allMappings).forEach(function(apiKey) {
+  Object.keys(allMappings).forEach(function (apiKey) {
     const colName = allMappings[apiKey];
     const colIdx = getColIdx_(cols, colName);
     if (colIdx) {
@@ -1345,7 +1353,7 @@ function clearRowByIndex_(entity, rowNumber, user, requestId) {
   try {
     const cols = headerMap_(sh, def.headerRow);
     const before = readRow_(sh, rowNumber, cols, def);
-    Object.keys(def.inputs).forEach(function(apiKey) {
+    Object.keys(def.inputs).forEach(function (apiKey) {
       const colIdx = cols[def.inputs[apiKey]];
       if (colIdx) sh.getRange(rowNumber, colIdx).clearContent();
     });
@@ -1377,7 +1385,7 @@ function listEntity_(entity, params) {
     const firstVal = String(rowArr[0] || '').trim().toUpperCase();
     if (firstVal === 'TOTAL' || firstVal === 'RESUMEN') continue;
 
-    const hasSlot = def.slotCols.some(function(sc) {
+    const hasSlot = def.slotCols.some(function (sc) {
       const cIdx = getColIdx_(cols, sc);
       if (!cIdx) return false;
       const idx = cIdx - 1;
@@ -1386,7 +1394,7 @@ function listEntity_(entity, params) {
     if (!hasSlot) continue;
 
     const item = { _rowNumber: def.firstRow + i };
-    Object.keys(allMappings).forEach(function(apiKey) {
+    Object.keys(allMappings).forEach(function (apiKey) {
       const colIdx = getColIdx_(cols, allMappings[apiKey]);
       if (colIdx) {
         const val = rowArr[colIdx - 1];
@@ -1418,7 +1426,7 @@ function listEntity_(entity, params) {
 function getByPk_(entity, pkValue) {
   const res = listEntity_(entity, { pageSize: 5000 });
   const def = SCHEMA[entity];
-  const found = res.rows.find(function(r) {
+  const found = res.rows.find(function (r) {
     return String(r[def.pk]).trim().toUpperCase() === String(pkValue).trim().toUpperCase();
   });
   if (!found) {
@@ -1436,7 +1444,7 @@ function createCatalogo_(payload, user, requestId) {
     throw appError_('VALIDATION', 'Campos obligatorios en Catálogo: sku, descripcion, categoria, unidad.');
   }
   const existing = listEntity_('catalogo', { pageSize: 5000 }).rows;
-  if (existing.some(function(r) { return String(r.sku).toUpperCase() === String(payload.sku).toUpperCase(); })) {
+  if (existing.some(function (r) { return String(r.sku).toUpperCase() === String(payload.sku).toUpperCase(); })) {
     throw appError_('CONFLICT', 'El SKU ya existe en el Catálogo: ' + payload.sku);
   }
   return createRow_('catalogo', payload, user, requestId);
@@ -1457,7 +1465,7 @@ function executeInventoryTx_(txConfig, user, requestId) {
   try {
     const modulo = txConfig.modulo || 'MOV';
     const opId = txConfig.operation_id || ('OP-' + modulo + '-' + Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyyMMdd') + '-' + Math.floor(100000 + Math.random() * 900000));
-    
+
     // Hash canónico del payload (SKUs, cantidades, taller, referencia)
     const payloadHash = txConfig.payload_hash || sha256_(JSON.stringify({
       modulo: modulo,
@@ -1493,7 +1501,7 @@ function executeInventoryTx_(txConfig, user, requestId) {
 
     const catRows = listEntity_('catalogo', { pageSize: 5000 }).rows;
     const catMap = {};
-    catRows.forEach(function(c) { if (c.sku) catMap[c.sku] = c; });
+    catRows.forEach(function (c) { if (c.sku) catMap[c.sku] = c; });
 
     if (txConfig.isSalida) {
       for (let j = 0; j < items.length; j++) {
@@ -1554,13 +1562,13 @@ function updatePmpPerpetuo_(sku, cantEntrada, costoNetoUnitario) {
     if (String(data[r][0]).trim().toUpperCase() === String(sku).trim().toUpperCase()) {
       const stockActual = Number(data[r][17] || 0); // Col R (index 17)
       const pmpActual = Number(data[r][20] || 0);   // Col U (index 20)
-      
+
       let pmpNuevo = costoNetoUnitario;
       if (stockActual > 0) {
         pmpNuevo = ((stockActual * pmpActual) + (cantEntrada * costoNetoUnitario)) / (stockActual + cantEntrada);
       }
       pmpNuevo = Number(pmpNuevo.toFixed(4));
-      
+
       // Guardar valor en Col U (col 21, 1-indexed)
       shCat.getRange(r + 1, 21).setValue(pmpNuevo);
       break;
@@ -1576,7 +1584,7 @@ function updatePmpPerpetuo_(sku, cantEntrada, costoNetoUnitario) {
 function calculateDteTaxBreakdown_(precioUnitarioPagado, tipoDte, proveedor) {
   const isCcf = String(tipoDte || '').toUpperCase().indexOf('CCF') !== -1 || tipoDte === '03';
   const totalUni = Number(precioUnitarioPagado || 0);
-  
+
   if (isCcf) {
     const netoUni = Number((totalUni / 1.13).toFixed(4));
     const iva13Uni = Number((netoUni * 0.13).toFixed(4));
@@ -1731,7 +1739,7 @@ function createMovimiento_(payload, user, requestId) {
     isSalida: tipoCanonico.indexOf('Salida') === 0,
     offline_override: payload.offline_override === true,
     items: [{ sku: payload.sku, cantidad: cantidad }],
-    action: function(opId, estadoTx) {
+    action: function (opId, estadoTx) {
       payload.tipo = tipoCanonico;
       payload.operation_id = opId;
       payload.estado_tx = estadoTx;
@@ -1754,7 +1762,7 @@ function createMovimientosBatch_(params, user, requestId) {
   if (!lineas.length) throw appError_('VALIDATION', 'Debe enviar al menos una línea de salida.');
 
   const results = [];
-  lineas.forEach(function(lin, idx) {
+  lineas.forEach(function (lin, idx) {
     const merged = Object.assign({}, cabecera, lin);
     const subReqId = requestId ? requestId + '_' + idx : null;
     results.push(createMovimiento_(merged, user, subReqId));
@@ -1789,7 +1797,7 @@ function handleInstaladoresBatch_(params, user, requestId) {
   }
 
   // R-32: Rechazar si incluye equipos EQU-* (deben ir a Préstamos)
-  lineas.forEach(function(lin) {
+  lineas.forEach(function (lin) {
     const itemSku = lin.sku || lin.codigo;
     if (itemSku && itemSku.indexOf('EQU-') === 0) {
       throw appError_('VALIDATION', 'Los equipos y herramientas (EQU-*) deben registrarse en Préstamos, no en Insumos.');
@@ -1808,10 +1816,10 @@ function handleInstaladoresBatch_(params, user, requestId) {
     operation_id: params.operation_id,
     isSalida: true,
     offline_override: params.offline_override === true,
-    items: lineas.map(function(l) { return { sku: l.sku || l.codigo, cantidad: Math.abs(Number(l.cantidad || 0)) }; }),
-    action: function(opId, estadoTx) {
+    items: lineas.map(function (l) { return { sku: l.sku || l.codigo, cantidad: Math.abs(Number(l.cantidad || 0)) }; }),
+    action: function (opId, estadoTx) {
       const results = [];
-      lineas.forEach(function(lin, idx) {
+      lineas.forEach(function (lin, idx) {
         const cant = Math.abs(Number(lin.cantidad || 0));
         const subReqId = requestId ? requestId + '_' + idx : null;
         const itemSku = lin.sku || lin.codigo || '';
@@ -1956,7 +1964,7 @@ function handleRecepcionesCreate_(params, user, requestId) {
           updated_at: Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
         }, user, requestId);
       }
-    } catch(e) {}
+    } catch (e) { }
   }
 
   // 4. Si se indicó precio unitario neto, actualizar PMP Perpetuo
@@ -1981,7 +1989,7 @@ function createPrestamo_(payload, user, requestId) {
   const persona = String(payload.persona || '').trim().toLowerCase();
   if (persona) {
     const todosPrestamos = listEntity_('prestamos', { pageSize: 500 }).rows;
-    const tieneVencidos = todosPrestamos.some(function(p) {
+    const tieneVencidos = todosPrestamos.some(function (p) {
       const pPersona = String(p.persona || '').trim().toLowerCase();
       const cantPend = (Number(p.cant_prestada) || 0) - (Number(p.cant_devuelta) || 0);
       const estado = String(p.estado || '').toUpperCase();
@@ -2012,19 +2020,19 @@ function handleSeguimientoUpsert_(params, user, requestId) {
     throw appError_('VALIDATION', 'Debe especificar SKU o id_articulo.');
   }
   const identifier = String(params.sku || params.id_articulo).trim();
-  
+
   // Buscar si coincide directamente con SKU en Catalogo
   let catItem = null;
-  try { catItem = getByPk_('catalogo', identifier); } catch (e) {}
+  try { catItem = getByPk_('catalogo', identifier); } catch (e) { }
 
   if (!catItem) {
     // Buscar si es un ID de conteo manual (INS-xxx) en Equivalencias
     const equivs = listEntity_('equivalencias', { pageSize: 500 }).rows;
-    const eqMatch = equivs.find(function(eq) {
+    const eqMatch = equivs.find(function (eq) {
       return String(eq.id_conteo_ins || '').trim().toUpperCase() === identifier.toUpperCase();
     });
     if (eqMatch && eqMatch.sku_catalogo) {
-      try { catItem = getByPk_('catalogo', eqMatch.sku_catalogo); } catch (e) {}
+      try { catItem = getByPk_('catalogo', eqMatch.sku_catalogo); } catch (e) { }
     }
   }
 
@@ -2065,7 +2073,7 @@ function handleConciliacionGet_(params) {
     total_evaluados: all.length,
   };
 
-  all.forEach(function(r) {
+  all.forEach(function (r) {
     const est = String(r.estado || '').toUpperCase();
     if (est === 'CUADRA') summary.cuadra++;
     else if (est === 'FALTANTE') { summary.faltante++; summary.no_cuadra++; }
@@ -2075,12 +2083,12 @@ function handleConciliacionGet_(params) {
 
   let rows = all;
   if (params && params.estado && String(params.estado).toUpperCase() !== 'TODOS') {
-    rows = rows.filter(function(r) {
+    rows = rows.filter(function (r) {
       return String(r.estado).toUpperCase() === String(params.estado).toUpperCase();
     });
   }
   if (params && params.soloConConteo) {
-    rows = rows.filter(function(r) {
+    rows = rows.filter(function (r) {
       return String(r.estado).toUpperCase() !== 'SIN CONTEO';
     });
   }
@@ -2157,11 +2165,11 @@ function handleDashboardGet_(params, user) {
     const allMovs = listEntity_('movimientos', { pageSize: 5000 }).rows;
     const allCat = listEntity_('catalogo', { pageSize: 500 }).rows;
     const catBySku = {};
-    allCat.forEach(function(c) { if (c.sku) catBySku[c.sku] = c; });
+    allCat.forEach(function (c) { if (c.sku) catBySku[c.sku] = c; });
 
     const skuSalidas = {};
     const targetClaveMes = params && params.clave_mes ? Number(String(params.clave_mes).replace(/-/g, '')) : null;
-    allMovs.forEach(function(m) {
+    allMovs.forEach(function (m) {
       if (String(m.tipo || '').toLowerCase().indexOf('salida') === -1) return;
       if (targetClaveMes && m.clave_mes && Number(m.clave_mes) !== targetClaveMes) return;
       const s = String(m.sku || '').trim();
@@ -2169,11 +2177,11 @@ function handleDashboardGet_(params, user) {
       skuSalidas[s] = (skuSalidas[s] || 0) + Math.abs(Number(m.cantidad || 0));
     });
 
-    const sortedSkus = Object.keys(skuSalidas).sort(function(a, b) {
+    const sortedSkus = Object.keys(skuSalidas).sort(function (a, b) {
       return skuSalidas[b] - skuSalidas[a];
     }).slice(0, 10);
 
-    const top10Insumos = sortedSkus.map(function(sku, idx) {
+    const top10Insumos = sortedSkus.map(function (sku, idx) {
       const cat = catBySku[sku] || {};
       const totalCons = skuSalidas[sku] || 0;
       const promSem = Number((totalCons / 4).toFixed(1));
@@ -2242,7 +2250,7 @@ function handleCatalogoKardex_(params) {
     });
   }
 
-  compras.forEach(function(c) {
+  compras.forEach(function (c) {
     events.push({
       fecha: c.fecha,
       tipo: 'Compra (' + (c.tipo_dte || 'S/DTE') + ')',
@@ -2254,7 +2262,7 @@ function handleCatalogoKardex_(params) {
     });
   });
 
-  movs.forEach(function(m) {
+  movs.forEach(function (m) {
     const isEntrada = m.tipo === 'Devolución' || m.tipo === 'Ajuste (+)';
     events.push({
       fecha: m.fecha,
@@ -2267,12 +2275,12 @@ function handleCatalogoKardex_(params) {
     });
   });
 
-  events.sort(function(a, b) {
+  events.sort(function (a, b) {
     return String(a.fecha).localeCompare(String(b.fecha));
   });
 
   let saldo = 0;
-  events.forEach(function(ev) {
+  events.forEach(function (ev) {
     saldo += ev.entrada - ev.salida;
     ev.saldo_corrido = saldo;
   });
@@ -2304,7 +2312,7 @@ function handleConfigGet_() {
   const tiposMovimiento = [];
   const parametros = {};
 
-  vals.forEach(function(r) {
+  vals.forEach(function (r) {
     if (r[0]) proveedores.push({ nombre: r[0], contacto: r[1], telefono: r[2], condicion_pago: r[3] });
     if (r[5]) talleres.push(r[5]);
     if (r[7]) categorias.push({ categoria: r[7], grupo_gasto: r[8] });
@@ -2329,13 +2337,13 @@ function handleConfigGet_() {
 
 function handleSchemaValidate_() {
   const report = [];
-  Object.keys(SCHEMA).forEach(function(entity) {
+  Object.keys(SCHEMA).forEach(function (entity) {
     const def = SCHEMA[entity];
     const sh = getSheet_(def.sheet);
     const cols = headerMap_(sh, def.headerRow);
     const missing = [];
     const allCols = Object.assign({}, def.inputs, def.computed);
-    Object.keys(allCols).forEach(function(k) {
+    Object.keys(allCols).forEach(function (k) {
       const hName = allCols[k];
       if (!cols[hName]) missing.push(hName);
     });
@@ -2346,7 +2354,7 @@ function handleSchemaValidate_() {
       missingHeaders: missing,
     });
   });
-  return { valid: report.every(function(r) { return r.valid; }), sheets: report };
+  return { valid: report.every(function (r) { return r.valid; }), sheets: report };
 }
 
 
@@ -2360,16 +2368,16 @@ function handleCotizacionesList_(params) {
 
   let filtered = cabeceras;
   if (params.estado && params.estado !== 'TODOS') {
-    filtered = filtered.filter(function(c) { return c.estado === params.estado; });
+    filtered = filtered.filter(function (c) { return c.estado === params.estado; });
   }
   if (params.proveedor && params.proveedor !== 'TODOS') {
-    filtered = filtered.filter(function(c) {
+    filtered = filtered.filter(function (c) {
       return String(c.proveedor || '').toLowerCase().indexOf(String(params.proveedor).toLowerCase()) !== -1;
     });
   }
 
   // Enlazar líneas a cada cabecera
-  const result = filtered.map(function(cab) {
+  const result = filtered.map(function (cab) {
     let cleanCotId = String(cab.cotizacion_id || '').trim();
     if (cleanCotId === '[object Object]' || !cleanCotId) {
       cleanCotId = String(cab.uid || ('COT-26-' + ('000' + cab._rowNumber).slice(-3)));
@@ -2377,10 +2385,10 @@ function handleCotizacionesList_(params) {
 
     const incIvaCab = cab.precios_incluyen_iva === true || String(cab.precios_incluyen_iva).toUpperCase() === 'SI';
 
-    const lines = detalles.filter(function(d) {
+    const lines = detalles.filter(function (d) {
       const dCotId = String(d.cotizacion_id || '').trim();
       return dCotId === cleanCotId || dCotId === String(cab.cotizacion_id || '').trim();
-    }).map(function(d) {
+    }).map(function (d) {
       const isInc = d.incluir === true || String(d.incluir).toUpperCase() === 'SI' || String(d.incluir).toUpperCase() === 'TRUE';
       const cant = Number(d.cantidad || 0);
       const pu = Number(d.precio_unitario || 0);
@@ -2423,7 +2431,7 @@ function handleCotizacionesList_(params) {
     let calcIva = 0;
     let calcTotal = 0;
 
-    lines.forEach(function(l) {
+    lines.forEach(function (l) {
       if (l.incluir) {
         calcItemsMarcados += 1;
         calcSubtotalNeto += (l.subtotal_neto || 0);
@@ -2454,7 +2462,7 @@ function handleCotizacionesList_(params) {
 function handleCotizacionesGet_(params) {
   if (!params.cot_id) throw appError_('VALIDATION', 'Debe indicar cot_id');
   const res = handleCotizacionesList_({ pageSize: 500 });
-  const found = res.rows.find(function(c) { return c.cotizacion_id === params.cot_id; });
+  const found = res.rows.find(function (c) { return c.cotizacion_id === params.cot_id; });
   if (!found) throw appError_('NOT_FOUND', 'Cotización no encontrada: ' + params.cot_id);
   return found;
 }
@@ -2466,15 +2474,15 @@ function handleCotizacionesFromAlerts_(params) {
   let cfgMap = {};
   try {
     const cfgRows = fcRead_('config').rows;
-    cfgRows.forEach(function(r) { cfgMap[r.sku] = r; });
-  } catch(e) {}
+    cfgRows.forEach(function (r) { cfgMap[r.sku] = r; });
+  } catch (e) { }
   const P = fcParams_();
 
   // 1. Obtener órdenes de compra abiertas para calcular IP (Inventario Proyectado - SDD-010 §4.1)
   const ocAbiertasPorSku = {};
   try {
     const ocRows = listEntity_('ordenes_compra', { pageSize: 5000 }).rows;
-    ocRows.forEach(function(oc) {
+    ocRows.forEach(function (oc) {
       if (oc.estado === 'EMITIDA' || oc.estado === 'PARCIAL') {
         const s = oc.sku;
         const pend = (Number(oc.cant_pedida) || 0) - (Number(oc.cant_recibida) || 0);
@@ -2483,13 +2491,13 @@ function handleCotizacionesFromAlerts_(params) {
         }
       }
     });
-  } catch(e) {}
+  } catch (e) { }
 
   // 2. Obtener demanda de puertas BOM (excluyendo "En confirmación" - SDD-010 & R-16)
   const bomRows = fcRead_('bom').rows;
   const agendaRows = listEntity_('agenda_puertas', { pageSize: 5000 }).rows;
   const unidadesPorModelo = {};
-  agendaRows.forEach(function(a) {
+  agendaRows.forEach(function (a) {
     const est = String(a.estado || '').toLowerCase();
     if (/por fabricar|programad|en proceso/.test(est) && !/confirmaci[oó]n/.test(est)) {
       const m = String(a.modelo || '').trim().toUpperCase();
@@ -2498,7 +2506,7 @@ function handleCotizacionesFromAlerts_(params) {
   });
 
   const demBomPorSku = {};
-  bomRows.forEach(function(b) {
+  bomRows.forEach(function (b) {
     const u = unidadesPorModelo[String(b.modelo || '').trim().toUpperCase()] || 0;
     if (u > 0 && b.sku) {
       demBomPorSku[b.sku] = (demBomPorSku[b.sku] || 0) + (u * Number(b.cantidad_por_puerta || 0));
@@ -2515,7 +2523,7 @@ function handleCotizacionesFromAlerts_(params) {
   const consumoDiarioPorSku = {};
   const conteoObsPorSku = {};
 
-  movs.forEach(function(m) {
+  movs.forEach(function (m) {
     if (String(m.tipo || '').toLowerCase().indexOf('salida') !== -1 && m.fecha >= desde28Str) {
       if (String(m.ref_tipo || '').toUpperCase() === 'PUERTA') return;
       const s = m.sku;
@@ -2530,10 +2538,10 @@ function handleCotizacionesFromAlerts_(params) {
   const criticos = alertsRes.alertas || [];
 
   const lineas = [];
-  criticos.forEach(function(c) {
+  criticos.forEach(function (c) {
     const sku = c.sku;
     if (!sku) return;
-    const catItem = catalogo.find(function(k) { return k.sku === sku; }) || {};
+    const catItem = catalogo.find(function (k) { return k.sku === sku; }) || {};
     const stockActual = Number(catItem.stock_actual ?? c.stock_actual ?? 0);
     const stockMinimo = Number(catItem.stock_minimo || 5);
     const cfg = cfgMap[sku] || {};
@@ -2575,9 +2583,9 @@ function handleCotizacionesFromAlerts_(params) {
 
     if (Qcompra <= 0 && stockActual > 0) return; // Ya cubierto
 
-    const matchPrecio = precios.find(function(p) {
+    const matchPrecio = precios.find(function (p) {
       return p.sku === sku && p.proveedor === proveedorPref;
-    }) || precios.find(function(p) { return p.sku === sku; });
+    }) || precios.find(function (p) { return p.sku === sku; });
 
     let tipo = 'INSUMO';
     if (sku.indexOf('MET') === 0 || sku.indexOf('VID') === 0 || sku.indexOf('CLI') === 0 || sku.indexOf('LIV') === 0) {
@@ -2648,7 +2656,7 @@ function handleCotizacionesCreate_(params, user, requestId) {
   createRow_('cotizaciones_cabecera', cabPayload, user, requestId);
 
   // Insertar líneas con batch
-  lineas.forEach(function(lin, idx) {
+  lineas.forEach(function (lin, idx) {
     const detPayload = {
       cotizacion_id: cot_id,
       incluir: lin.incluir ? 'SI' : 'NO',
@@ -2686,7 +2694,7 @@ function handleCotizacionesUpdate_(params, user, requestId) {
   const changes = params.changes || {};
 
   const cabeceras = listEntity_('cotizaciones_cabecera', { pageSize: 500 }).rows;
-  const cab = cabeceras.find(function(c) { return String(c.cotizacion_id).trim() === cot_id; });
+  const cab = cabeceras.find(function (c) { return String(c.cotizacion_id).trim() === cot_id; });
   if (!cab) throw appError_('NOT_FOUND', 'Cotización no encontrada: ' + cot_id);
 
   if (changes.taller_destino) changes.taller_destino = validarTallerCanonico_(changes.taller_destino);
@@ -2719,7 +2727,7 @@ function handleCotizacionesUpdate_(params, user, requestId) {
     const tallerActual = changes.taller_destino || cab.taller_destino;
     const incIvaActual = changes.precios_incluyen_iva !== undefined ? Boolean(changes.precios_incluyen_iva) : Boolean(cab.precios_incluyen_iva);
 
-    lineas.forEach(function(lin, idx) {
+    lineas.forEach(function (lin, idx) {
       const detPayload = {
         cotizacion_id: cot_id,
         incluir: lin.incluir ? 'SI' : 'NO',
@@ -2783,9 +2791,9 @@ function handleCotizacionesCreateSheet_(params) {
   targetSh.getRange('C6').setValue(cot.taller_destino);
 
   // Escribir solo líneas marcadas en la tabla (A9 hacia abajo)
-  const marcadas = (cot.lineas || []).filter(function(l) { return l.incluir; });
+  const marcadas = (cot.lineas || []).filter(function (l) { return l.incluir; });
   if (marcadas.length > 0) {
-    const dataMatrix = marcadas.map(function(l) {
+    const dataMatrix = marcadas.map(function (l) {
       return [
         'SI',
         l.tipo_item || 'INSUMO',
@@ -2807,10 +2815,10 @@ function handleCotizacionesCreateSheet_(params) {
 function handlePreciosList_(params) {
   let list = listEntity_('precios_proveedor', { pageSize: 500 }).rows;
   if (params.sku) {
-    list = list.filter(function(p) { return String(p.sku || '').toUpperCase() === String(params.sku).toUpperCase(); });
+    list = list.filter(function (p) { return String(p.sku || '').toUpperCase() === String(params.sku).toUpperCase(); });
   }
   if (params.proveedor) {
-    list = list.filter(function(p) {
+    list = list.filter(function (p) {
       return String(p.proveedor || '').toLowerCase().indexOf(String(params.proveedor).toLowerCase()) !== -1;
     });
   }
@@ -2822,9 +2830,9 @@ function handlePreciosUpsert_(payload, user) {
     throw appError_('VALIDATION', 'Debe indicar sku y proveedor para precios.');
   }
   const all = listEntity_('precios_proveedor', { pageSize: 500 }).rows;
-  const match = all.find(function(p) {
+  const match = all.find(function (p) {
     return String(p.sku).toUpperCase() === String(payload.sku).toUpperCase() &&
-           String(p.proveedor).toLowerCase() === String(payload.proveedor).toLowerCase();
+      String(p.proveedor).toLowerCase() === String(payload.proveedor).toLowerCase();
   });
 
   const entry = {
@@ -2851,14 +2859,14 @@ function handleCalidadGet_() {
   const mov = listEntity_('movimientos', { pageSize: 500 }).rows;
   const pta = listEntity_('agenda_puertas', { pageSize: 500 }).rows;
 
-  const c1 = com.filter(function(c) { return !c.proveedor || c.proveedor === 'Por asignar' || c.proveedor === 'Pendiente'; });
-  const c2 = com.filter(function(c) { return !c.precio_unit_pagado || Number(c.precio_unit_pagado) <= 0; });
-  const c3 = com.filter(function(c) { return String(c.tipo_dte || '').toLowerCase().indexOf('pendiente') !== -1; });
-  const c4 = cat.filter(function(k) { return k.stock_minimo === undefined || k.stock_minimo === '' || Number(k.stock_minimo) <= 0; });
-  const c5 = cat.filter(function(k) { return !k.proveedor_pref || k.proveedor_pref === 'Por asignar'; });
-  const c6 = cat.filter(function(k) { return Number(k.stock_actual || 0) < 0; });
-  const c7 = mov.filter(function(m) { return !m.taller_destino || m.taller_destino === 'Sin asignar' || m.taller_destino === 'Taller 1'; });
-  const c8 = pta.filter(function(p) { return !p.taller || p.taller === 'Sin asignar'; });
+  const c1 = com.filter(function (c) { return !c.proveedor || c.proveedor === 'Por asignar' || c.proveedor === 'Pendiente'; });
+  const c2 = com.filter(function (c) { return !c.precio_unit_pagado || Number(c.precio_unit_pagado) <= 0; });
+  const c3 = com.filter(function (c) { return String(c.tipo_dte || '').toLowerCase().indexOf('pendiente') !== -1; });
+  const c4 = cat.filter(function (k) { return k.stock_minimo === undefined || k.stock_minimo === '' || Number(k.stock_minimo) <= 0; });
+  const c5 = cat.filter(function (k) { return !k.proveedor_pref || k.proveedor_pref === 'Por asignar'; });
+  const c6 = cat.filter(function (k) { return Number(k.stock_actual || 0) < 0; });
+  const c7 = mov.filter(function (m) { return !m.taller_destino || m.taller_destino === 'Sin asignar' || m.taller_destino === 'Taller 1'; });
+  const c8 = pta.filter(function (p) { return !p.taller || p.taller === 'Sin asignar'; });
 
   const totalErrores = c1.length + c2.length + c3.length + c4.length + c5.length + c6.length + c7.length + c8.length;
   const score = Math.max(0, 100 - totalErrores * 2);
@@ -2879,28 +2887,44 @@ function handleCalidadGet_() {
   };
 }
 
-function setupV4() {
+function setupV4(groqApiKey) {
   const ss = getSpreadsheet_();
   // Validar hojas v4
   const expectedSheets = [
     'Inicio', 'Resumen', 'Catalogo', 'Precios_Proveedor', 'Cotizaciones_Cabecera',
     'Cotizaciones_Detalle', 'Plantilla_Cotizacion', 'Compras', 'MOVIMIENTOSInsumosOperativo',
     'InsumosInstaladores', 'AgendaDePuertas', 'BOM_Puertas', 'PrestamosEquipos',
-    'Conciliacion', 'Equivalencias', 'GASTO_MES', 'Config'
+    'Conciliacion', 'Equivalencias', 'GASTO_MES', 'Config', 'Reglas_Aprendidas', 'Log_Agente_Eventos'
   ];
   const missing = [];
-  expectedSheets.forEach(function(shName) {
+  expectedSheets.forEach(function (shName) {
     if (!ss.getSheetByName(shName)) missing.push(shName);
   });
   if (missing.length > 0) {
     Logger.log('AVISO: Faltan hojas en el libro: ' + missing.join(', '));
   } else {
-    Logger.log('¡Todas las 17 hojas maestras de DECORM_GROUP_v4 existen!');
+    Logger.log('¡Todas las hojas maestras de DECORM_GROUP_v4 existen!');
   }
   const createdV43 = setupV43Sheets_();
   const createdV44 = setupV44Sheets_();
+  const createdSDD014 = setupSDD014Sheets_();
   fcSetup_();
-  return { ok: true, version: '4.4.0.0', missing_sheets: missing, created_v43_sheets: createdV43, created_v44_sheets: createdV44 };
+
+  if (groqApiKey && typeof groqApiKey === 'string' && groqApiKey.trim()) {
+    try {
+      PropertiesService.getScriptProperties().setProperty('GROQ_API_KEY', groqApiKey.trim());
+      Logger.log('✔ GROQ_API_KEY configurada exitosamente en Script Properties.');
+    } catch (e) {}
+  }
+
+  return {
+    ok: true,
+    version: SCRIPT_CONFIG.VERSION,
+    missing_sheets: missing,
+    created_v43_sheets: createdV43,
+    created_v44_sheets: createdV44,
+    created_sdd014_sheets: createdSDD014,
+  };
 }
 
 /* ========================================================================== *
@@ -2913,7 +2937,7 @@ function handlePoliticaSkuUpsert_(payload, user, requestId) {
   }
   const skuUpper = String(payload.sku).trim().toUpperCase();
   const all = listEntity_('politica_sku', { pageSize: 1000 }).rows;
-  const match = all.find(function(r) { return String(r.sku || '').trim().toUpperCase() === skuUpper; });
+  const match = all.find(function (r) { return String(r.sku || '').trim().toUpperCase() === skuUpper; });
 
   const nowStr = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd');
   const data = Object.assign({}, payload, {
@@ -2950,11 +2974,11 @@ function handleControlErrorCreate_(payload, user, requestId) {
 function handleControlErrorSummary_(params) {
   let rows = listEntity_('control_error', { pageSize: 2000 }).rows;
   // Ignorar fila de ejemplo si el usuario aún no la borró
-  rows = rows.filter(function(r) {
+  rows = rows.filter(function (r) {
     return String(r.ajuste_regla || '').indexOf('[EJEMPLO') === -1;
   });
   if (params && params.semana && params.semana !== 'TODAS') {
-    rows = rows.filter(function(r) { return String(r.semana) === String(params.semana); });
+    rows = rows.filter(function (r) { return String(r.semana) === String(params.semana); });
   }
 
   let total = rows.length;
@@ -2964,7 +2988,7 @@ function handleControlErrorSummary_(params) {
   let sesgoUnid = 0;
   let costoExceso = 0;
 
-  rows.forEach(function(r) {
+  rows.forEach(function (r) {
     const ideal = Math.max(0, Number(r.consumido_salidas || 0) + Number(r.stock_min_objetivo || 0) - Number(r.stock_inicial || 0));
     const errUnid = Number(r.comprado_real || 0) - ideal;
     const errPct = ideal > 0 ? errUnid / ideal : 0;
@@ -3062,7 +3086,7 @@ function handleMetalesPreciosUpsert_(payload, user, requestId) {
   }
   const skuUpper = String(payload.sku).trim().toUpperCase();
   const all = listEntity_('metales_precios', { pageSize: 500 }).rows;
-  const match = all.find(function(r) { return String(r.sku || '').trim().toUpperCase() === skuUpper; });
+  const match = all.find(function (r) { return String(r.sku || '').trim().toUpperCase() === skuUpper; });
 
   const data = Object.assign({}, payload, {
     sku: skuUpper,
@@ -3100,7 +3124,7 @@ function setupV43Sheets_() {
     },
   ];
   const created = [];
-  defs.forEach(function(d) {
+  defs.forEach(function (d) {
     if (!ss.getSheetByName(d.name)) {
       const sh = ss.insertSheet(d.name);
       sh.getRange(1, 1, 1, d.headers.length).setValues([d.headers]);
@@ -3176,7 +3200,7 @@ const REGLAS_INICIALES_CANONICAS = [
 
 /**
  * Proxy de inferencia hacia Groq Cloud API
- * Zero-Leak: La GROQ_API_KEY reside exclusivamente en Script Properties.
+ * Zero-Leak: La GROQ_API_KEY reside exclusivamente en Script Properties de Google Apps Script.
  */
 function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
   try {
@@ -3185,7 +3209,7 @@ function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
       return {
         ok: false,
         error: 'NO_GROQ_KEY',
-        message: 'GROQ_API_KEY no configurada en Script Properties de Google Apps Script.',
+        message: 'GROQ_API_KEY no configurada en Script Properties de Google Apps Script. Configúrela ejecutando setupV4("su_clave") o en Configuración del Proyecto.',
       };
     }
 
@@ -3256,7 +3280,7 @@ function getReglasActivasCached_() {
   if (cachedStr) {
     try {
       return JSON.parse(cachedStr);
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // Si hubo cache miss, leer de Sheets o usar iniciales
@@ -3276,7 +3300,7 @@ function getReglasActivasCached_() {
 
   try {
     cache.put('dicorms_reglas_activas', JSON.stringify(reglas), 21600);
-  } catch (e) {}
+  } catch (e) { }
 
   return reglas;
 }
@@ -3497,30 +3521,58 @@ function handleValidarConAgente_(params, user, requestId) {
             estado: 'PROPUESTA',
             origen: 'GUARDIAN_20B',
           }, user, null);
-        } catch (e) {}
+        } catch (e) { }
       }
     }
   }
 
-  // 3. REGISTRAR EVENTO EN LOG_AGENTE_EVENTOS
-  try {
-    const timestampIso = new Date().toISOString();
-    const eventRow = {
-      timestamp: timestampIso,
-      modulo: modulo,
-      status: agenteDecision.status,
-      payload_json: JSON.stringify(movimiento),
-      respuesta_json: JSON.stringify(agenteDecision),
-    };
-    createRow_('log_agente_eventos', eventRow, user, requestId);
-  } catch (errLog) {
-    // No interrumpir si el log falla
-  }
+  // 3. REGISTRAR EVENTO EN LOG_AGENTE_EVENTOS (Soporte dinámico para estructura de columnas del libro)
+  registrarEventoAgenteDinamico_(modulo, agenteDecision.status, agenteDecision, movimiento);
 
   return {
     ok: true,
     agente: agenteDecision,
   };
+}
+
+/**
+ * Registra un evento adaptándose dinámicamente a las columnas existentes en Log_Agente_Eventos
+ */
+function registrarEventoAgenteDinamico_(modulo, status, agenteDecision, movimiento) {
+  try {
+    const ss = getSpreadsheet_();
+    let sheet = ss.getSheetByName('Log_Agente_Eventos');
+    if (!sheet) {
+      sheet = ss.insertSheet('Log_Agente_Eventos');
+      sheet.appendRow(['modulo', 'status_agente', 'titulo', 'explicacion', 'payload_json']);
+      sheet.setFrozenRows(1);
+    }
+    const lastCol = Math.max(1, sheet.getLastColumn());
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h).trim().toLowerCase();
+    });
+
+    const nowIso = new Date().toISOString();
+    const payloadStr = typeof movimiento === 'string' ? movimiento : JSON.stringify(movimiento || {});
+    const respStr = typeof agenteDecision === 'string' ? agenteDecision : JSON.stringify(agenteDecision || {});
+
+    const rowData = [];
+    headers.forEach(function (h) {
+      if (h === 'modulo') rowData.push(String(modulo || 'MOVIMIENTOS'));
+      else if (h === 'status_agente' || h === 'status') rowData.push(String(status || 'INFO'));
+      else if (h === 'titulo') rowData.push(String(agenteDecision && agenteDecision.titulo ? agenteDecision.titulo : ''));
+      else if (h === 'explicacion') rowData.push(String(agenteDecision && agenteDecision.explicacion ? agenteDecision.explicacion : ''));
+      else if (h === 'payload_json') rowData.push(payloadStr);
+      else if (h === 'respuesta_json') rowData.push(respStr);
+      else if (h === 'timestamp' || h === 'fecha') rowData.push(nowIso);
+      else rowData.push('');
+    });
+
+    sheet.appendRow(rowData);
+  } catch (errLog) {
+    // No interrumpir si el log falla
+  }
+}
 }
 
 /**
@@ -3534,7 +3586,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
   try {
     const evRes = handleListLogEventos_({ limit: 40 });
     ultimosEventos = evRes.eventos || [];
-  } catch (e) {}
+  } catch (e) { }
 
   const systemPrompt = [
     'Eres el Arquitecto Auditor Senior de DICORMS Web (Grupo Decorm, El Salvador).',
@@ -3587,7 +3639,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
             estado: 'PROPUESTA',
             origen: 'AUDITORIA_SEMANAL_120B',
           }, user, null);
-        } catch (e) {}
+        } catch (e) { }
       });
     }
 
@@ -3604,7 +3656,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
             estado: 'PROPUESTA',
             origen: 'AUDITORIA_SEMANAL_120B',
           }, user, null);
-        } catch (e) {}
+        } catch (e) { }
       });
     }
   }
@@ -3618,7 +3670,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
       payload_json: JSON.stringify({ eventos_analizados: ultimosEventos.length }),
       respuesta_json: JSON.stringify(auditoriaData),
     }, user, requestId);
-  } catch (e) {}
+  } catch (e) { }
 
   return {
     ok: true,
@@ -3701,7 +3753,7 @@ function handleAuthLogin_(params) {
   }
 
   // Detección dinámica y robusta de encabezados
-  const headers = rows[0].map(function(h) { return String(h || '').trim().toLowerCase(); });
+  const headers = rows[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
   const colUser = headers.indexOf('username') !== -1 ? headers.indexOf('username') : 0;
   const colNombre = headers.indexOf('nombre') !== -1 ? headers.indexOf('nombre') : 1;
   const colRol = headers.indexOf('rol') !== -1 ? headers.indexOf('rol') : 2;
@@ -3718,8 +3770,8 @@ function handleAuthLogin_(params) {
     const uName = String(r[colUser] || '').trim().toLowerCase();
     if (uName === username.toLowerCase()) {
       // 1. Verificación de usuario activo
-      const isActivo = colActivo !== -1 
-        ? (r[colActivo] === true || String(r[colActivo]).toUpperCase() === 'TRUE' || r[colActivo] === 1) 
+      const isActivo = colActivo !== -1
+        ? (r[colActivo] === true || String(r[colActivo]).toUpperCase() === 'TRUE' || r[colActivo] === 1)
         : true;
       if (!isActivo) {
         throw appError_('AUTH', 'Usuario inactivo. Contacte al administrador Cristian Cajul.');
@@ -3752,10 +3804,10 @@ function handleAuthLogin_(params) {
       }
 
       const match = (storedHash === hashPlainB64) ||
-                    (storedHash.toLowerCase() === hashPlainHex.toLowerCase()) ||
-                    (userSalt && storedHash === hashSaltPrefB64) ||
-                    (userSalt && storedHash === hashSaltSuffB64) ||
-                    (storedHash === pin);
+        (storedHash.toLowerCase() === hashPlainHex.toLowerCase()) ||
+        (userSalt && storedHash === hashSaltPrefB64) ||
+        (userSalt && storedHash === hashSaltSuffB64) ||
+        (storedHash === pin);
 
       if (match) {
         // Reset de intentos fallidos
@@ -3763,7 +3815,7 @@ function handleAuthLogin_(params) {
           try {
             shUsers.getRange(i + 1, colIntentos + 1).setValue(0);
             if (colBloqueado !== -1) shUsers.getRange(i + 1, colBloqueado + 1).setValue('');
-          } catch(e) {}
+          } catch (e) { }
         }
 
         const userPayload = {
@@ -3791,7 +3843,7 @@ function handleAuthLogin_(params) {
               shUsers.getRange(i + 1, colBloqueado + 1).setValue(lockUntil);
               throw appError_('AUTH', 'Ha superado el límite de 5 intentos. Su cuenta ha sido bloqueada por 15 minutos.');
             }
-          } catch(e) {
+          } catch (e) {
             if (e.message && e.message.indexOf('Ha superado') !== -1) throw e;
           }
         }
@@ -3827,7 +3879,7 @@ function handleAuthUpdatePassword_(params, user) {
   if (!shUsers) throw appError_('NOT_FOUND', 'No se encontró la hoja Usuarios o _USERS.');
 
   const rows = shUsers.getDataRange().getValues();
-  const headers = rows[0].map(function(h) { return String(h || '').trim().toLowerCase(); });
+  const headers = rows[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
   const colUser = headers.indexOf('username') !== -1 ? headers.indexOf('username') : 0;
   const colSalt = headers.indexOf('salt');
   const colPin = headers.indexOf('pin_sha256') !== -1 ? headers.indexOf('pin_sha256') : (colSalt !== -1 ? 4 : 3);
@@ -3938,7 +3990,7 @@ function logAudit_(user, operation, entity, recordId, beforeObj, afterObj) {
       beforeObj ? JSON.stringify(beforeObj) : '',
       afterObj ? JSON.stringify(afterObj) : '',
     ]);
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function nextCorrelative_(seqKey, prefix, padLen) {
@@ -4030,17 +4082,17 @@ function applyQueryAndFilters_(rows, params) {
   let out = rows.slice();
   if (params.q) {
     const q = String(params.q).toLowerCase().trim();
-    out = out.filter(function(r) {
-      return Object.keys(r).some(function(k) {
+    out = out.filter(function (r) {
+      return Object.keys(r).some(function (k) {
         return String(r[k] || '').toLowerCase().indexOf(q) !== -1;
       });
     });
   }
   if (params.filters && typeof params.filters === 'object') {
-    Object.keys(params.filters).forEach(function(field) {
+    Object.keys(params.filters).forEach(function (field) {
       const cond = params.filters[field];
       if (!cond) return;
-      out = out.filter(function(r) {
+      out = out.filter(function (r) {
         const v = r[field];
         if (cond.eq !== undefined && String(v) !== String(cond.eq)) return false;
         if (cond.ne !== undefined && String(v) === String(cond.ne)) return false;
@@ -4055,7 +4107,7 @@ function applyQueryAndFilters_(rows, params) {
   if (params.sort && Array.isArray(params.sort) && params.sort.length > 0) {
     const s = params.sort[0];
     const dir = String(s.dir || 'asc').toLowerCase() === 'desc' ? -1 : 1;
-    out.sort(function(a, b) {
+    out.sort(function (a, b) {
       const va = a[s.field];
       const vb = b[s.field];
       if (va === vb) return 0;
@@ -4224,27 +4276,27 @@ const FC_SEEDS = [
 
 function getForecastRoutes_() {
   return {
-    'forecast.setup': function(p, u) { return fcSetup_(u); },
-    'forecast.get': function(p) { return getMaterialForecast_(p); },
-    'forecast.projection': function(p) { return calculateProjectedStock_(p); },
-    'forecast.alerts': function(p) { return getStockoutAlerts_(p); },
-    'forecast.plan': function(p) { return getWeeklyPurchasePlan_(p); },
-    'forecast.observation.create': function(p, u) { return registerConsumptionObservation_(p, u); },
-    'forecast.observation.approve': function(p, u) { return resolveObservation_(p, u); },
-    'forecast.learning.run': function(p, u) { return updateConsumptionLearning_(u); },
-    'forecast.learning.history': function(p) { return getLearningHistory_(p); },
-    'forecast.feedback.create': function(p, u) { return registerForecastFeedback_(p, u); },
-    'forecast.feedback.list': function(p) { return getForecastFeedback_(p); },
-    'forecast.run': function(p, u) { return runDailyForecast(); },
+    'forecast.setup': function (p, u) { return fcSetup_(u); },
+    'forecast.get': function (p) { return getMaterialForecast_(p); },
+    'forecast.projection': function (p) { return calculateProjectedStock_(p); },
+    'forecast.alerts': function (p) { return getStockoutAlerts_(p); },
+    'forecast.plan': function (p) { return getWeeklyPurchasePlan_(p); },
+    'forecast.observation.create': function (p, u) { return registerConsumptionObservation_(p, u); },
+    'forecast.observation.approve': function (p, u) { return resolveObservation_(p, u); },
+    'forecast.learning.run': function (p, u) { return updateConsumptionLearning_(u); },
+    'forecast.learning.history': function (p) { return getLearningHistory_(p); },
+    'forecast.feedback.create': function (p, u) { return registerForecastFeedback_(p, u); },
+    'forecast.feedback.list': function (p) { return getForecastFeedback_(p); },
+    'forecast.run': function (p, u) { return runDailyForecast(); },
     // Nuevas rutas v3.0 para administración completa desde React
-    'forecast.history.list': function(p) { return getForecastHistory_(p); },
-    'forecast.params.get': function() { return getForecastParamsApi_(); },
-    'forecast.params.update': function(p, u) { return updateForecastParamsApi_(p, u); },
-    'forecast.config.list': function(p) { return getForecastConfigApi_(p); },
-    'forecast.config.update': function(p, u) { return updateForecastConfigApi_(p, u); },
-    'forecast.bom.list': function(p) { return getForecastBomApi_(p); },
-    'forecast.bom.upsert': function(p, u) { return upsertForecastBomApi_(p, u); },
-    'forecast.bom.delete': function(p, u) { return deleteForecastBomApi_(p, u); },
+    'forecast.history.list': function (p) { return getForecastHistory_(p); },
+    'forecast.params.get': function () { return getForecastParamsApi_(); },
+    'forecast.params.update': function (p, u) { return updateForecastParamsApi_(p, u); },
+    'forecast.config.list': function (p) { return getForecastConfigApi_(p); },
+    'forecast.config.update': function (p, u) { return updateForecastConfigApi_(p, u); },
+    'forecast.bom.list': function (p) { return getForecastBomApi_(p); },
+    'forecast.bom.upsert': function (p, u) { return upsertForecastBomApi_(p, u); },
+    'forecast.bom.delete': function (p, u) { return deleteForecastBomApi_(p, u); },
   };
 }
 
@@ -4279,12 +4331,12 @@ function fcTable_(key, create) {
     try {
       sh.setFrozenRows(1);
       sh.getRange(1, 1, 1, def.headers.length).setFontWeight('bold');
-      def.headers.forEach(function(h, i) {
+      def.headers.forEach(function (h, i) {
         if (/^fecha|^ultima_fecha/.test(h)) {
           sh.getRange(2, i + 1, Math.max(sh.getMaxRows() - 1, 1000), 1).setNumberFormat('@');
         }
       });
-    } catch (e) {}
+    } catch (e) { }
   }
   return { sh: sh, headers: def.headers, def: def };
 }
@@ -4301,10 +4353,10 @@ function fcRead_(key) {
   const rows = [];
   if (last >= 2) {
     const vals = t.sh.getRange(2, 1, last - 1, t.headers.length).getValues();
-    vals.forEach(function(r, i) {
-      if (r.every(function(c) { return c === '' || c === null; })) return;
+    vals.forEach(function (r, i) {
+      if (r.every(function (c) { return c === '' || c === null; })) return;
       const o = { _row: i + 2 };
-      t.headers.forEach(function(h, j) { o[h] = fcCell_(r[j]); });
+      t.headers.forEach(function (h, j) { o[h] = fcCell_(r[j]); });
       rows.push(o);
     });
   }
@@ -4321,21 +4373,21 @@ function fcWriteTable_(key, rows) {
   const prev = t.sh.getLastRow();
   if (prev >= 2) t.sh.getRange(2, 1, prev - 1, t.headers.length).clearContent();
   if (!rows.length) return;
-  const vals = rows.map(function(o) { return t.headers.map(function(h) { return fcSafe_(o[h]); }); });
+  const vals = rows.map(function (o) { return t.headers.map(function (h) { return fcSafe_(o[h]); }); });
   t.sh.getRange(2, 1, vals.length, t.headers.length).setValues(vals);
 }
 
 function fcAppend_(key, objs) {
   if (!objs.length) return;
   const t = fcTable_(key, true);
-  const vals = objs.map(function(o) { return t.headers.map(function(h) { return fcSafe_(o[h]); }); });
+  const vals = objs.map(function (o) { return t.headers.map(function (h) { return fcSafe_(o[h]); }); });
   t.sh.getRange(t.sh.getLastRow() + 1, 1, vals.length, t.headers.length).setValues(vals);
 }
 
 function fcParams_() {
   const P = {};
-  FC_DEFAULT_PARAMS.forEach(function(d) { P[d[0]] = d[1]; });
-  fcRead_('params').rows.forEach(function(r) {
+  FC_DEFAULT_PARAMS.forEach(function (d) { P[d[0]] = d[1]; });
+  fcRead_('params').rows.forEach(function (r) {
     if (!r.clave || r.valor === '') return;
     const n = Number(r.valor);
     P[r.clave] = (r.valor !== '' && !isNaN(n) && r.clave !== 'ALERTAS_EMAIL' && r.clave !== 'DIAS_MODO' && r.clave !== 'ESCALAR_POR_PERSONAL' && r.clave !== 'USAR_MINIMO_CATALOGO')
@@ -4349,7 +4401,7 @@ function fcParams_() {
 
 function fcValidMovs_(rows) {
   const seen = {}; const out = [];
-  rows.forEach(function(r) {
+  rows.forEach(function (r) {
     const sku = String(r.sku || '').trim();
     const q = Number(r.cantidad);
     const f = String(r.fecha || '').slice(0, 10);
@@ -4365,7 +4417,7 @@ function fcValidMovs_(rows) {
 
 function fcNet_(movs, ini, fin) {
   let net = 0;
-  (movs || []).forEach(function(m) {
+  (movs || []).forEach(function (m) {
     if (m.fecha < ini || m.fecha > fin) return;
     if (m.tipo === 'Salida') net += m.cantidad;
     else if (m.tipo === 'Devolución') net -= m.cantidad;
@@ -4399,12 +4451,12 @@ function fcVerifiedStock_(cat, movs, compras) {
     return { stock: sys, base: 'SISTEMA', sistema: sys, conteo: null, fecha_conteo: null };
   }
   let s = Number(conteo) || 0;
-  (movs || []).forEach(function(m) {
+  (movs || []).forEach(function (m) {
     if (m.fecha <= fc) return;
     if (m.tipo === 'Salida' || m.tipo === 'Ajuste (-)') s -= m.cantidad;
     else if (m.tipo === 'Devolución' || m.tipo === 'Ajuste (+)') s += m.cantidad;
   });
-  (compras || []).forEach(function(c) {
+  (compras || []).forEach(function (c) {
     const f = String(c.fecha || '').slice(0, 10);
     if (f && f > fc) s += Number(c.cant_recibida || 0);
   });
@@ -4413,7 +4465,7 @@ function fcVerifiedStock_(cat, movs, compras) {
 
 function fcPendingReceipts_(compras, lead, mode) {
   const out = [];
-  (compras || []).forEach(function(c) {
+  (compras || []).forEach(function (c) {
     const ped = Number(c.cant_pedida || 0); const rec = Number(c.cant_recibida || 0);
     const est = String(c.estado_recepcion || '').toUpperCase();
     if (!(ped > rec) || est === 'COMPLETO' || est === 'ANULADO' || est === 'CANCELADO' || est === 'BORRADOR') return;
@@ -4421,7 +4473,7 @@ function fcPendingReceipts_(compras, lead, mode) {
     if (!f) return;
     out.push({ fecha: fcAddOpDays_(f, lead, mode), cantidad: ped - rec });
   });
-  return out.sort(function(a, b) { return a.fecha < b.fecha ? -1 : 1; });
+  return out.sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
 }
 
 function fcConfidence_(n, spanDays, conciliacionOk, P) {
@@ -4592,8 +4644,8 @@ function fcComputeSku_(x) {
   seguridad = Math.max(seguridad, Number(P.Z_SERVICIO) * 1.25 * desvAbs * Math.sqrt(Math.max(lead, 1)));
   if (String(P.USAR_MINIMO_CATALOGO) === 'SI') seguridad = Math.max(seguridad, Number(x.stockMin || 0));
   const rop = tasa * lead + seguridad;
-  const pend = (x.pend || []).map(function(p) { return { fecha: p.fecha, cantidad: Number(p.cantidad), used: false }; });
-  const pendTotal = pend.reduce(function(a, p) { return a + p.cantidad; }, 0);
+  const pend = (x.pend || []).map(function (p) { return { fecha: p.fecha, cantidad: Number(p.cantidad), used: false }; });
+  const pendTotal = pend.reduce(function (a, p) { return a + p.cantidad; }, 0);
   const position = stock + pendTotal;
 
   const N = Math.max(Number(P.HORIZONTE_SIM_MIN), protH + 7);
@@ -4602,7 +4654,7 @@ function fcComputeSku_(x) {
   for (let i = 1; i <= N; i++) {
     d = fcNextOp_(d, mode);
     let rec = 0;
-    pend.forEach(function(p) { if (!p.used && p.fecha <= d) { rec += p.cantidad; p.used = true; } });
+    pend.forEach(function (p) { if (!p.used && p.fecha <= d) { rec += p.cantidad; p.used = true; } });
     s = s + rec - tasa;
     proj.push({ dia: i, fecha: d, recepcion: fcRound_(rec, 2), demanda: fcRound_(tasa, 2), stock: fcRound_(s, 2) });
     if (dep < 0 && s <= 0) dep = i;
@@ -4663,31 +4715,31 @@ function fcComputeSku_(x) {
 function fcBuildContext_() {
   const P = fcParams_();
   const hoy = fcToday_();
-  const catalog = listEntity_('catalogo', { pageSize: 5000 }).rows.filter(function(r) { return r.sku; });
+  const catalog = listEntity_('catalogo', { pageSize: 5000 }).rows.filter(function (r) { return r.sku; });
   const movs = fcValidMovs_(listEntity_('movimientos', { pageSize: 50000 }).rows);
   const compras = listEntity_('compras', { pageSize: 50000 }).rows;
-  const cfgMap = {}; fcRead_('config').rows.forEach(function(r) { cfgMap[r.sku] = r; });
-  const learnMap = {}; fcRead_('learning').rows.forEach(function(r) { learnMap[r.sku] = r; });
+  const cfgMap = {}; fcRead_('config').rows.forEach(function (r) { cfgMap[r.sku] = r; });
+  const learnMap = {}; fcRead_('learning').rows.forEach(function (r) { learnMap[r.sku] = r; });
   const obs = fcRead_('obs').rows;
 
-  const movsBySku = {}; movs.forEach(function(m) { (movsBySku[m.sku] = movsBySku[m.sku] || []).push(m); });
-  const comprasBySku = {}; compras.forEach(function(c) { if (c.sku) (comprasBySku[c.sku] = comprasBySku[c.sku] || []).push(c); });
+  const movsBySku = {}; movs.forEach(function (m) { (movsBySku[m.sku] = movsBySku[m.sku] || []).push(m); });
+  const comprasBySku = {}; compras.forEach(function (c) { if (c.sku) (comprasBySku[c.sku] = comprasBySku[c.sku] || []).push(c); });
   let dataStart = null;
-  movs.forEach(function(m) { if (m.tipo === 'Salida' && (!dataStart || m.fecha < dataStart)) dataStart = m.fecha; });
+  movs.forEach(function (m) { if (m.tipo === 'Salida' && (!dataStart || m.fecha < dataStart)) dataStart = m.fecha; });
 
   const proyecto = {};
   const bom = fcRead_('bom').rows;
   if (bom.length) {
     const agenda = listEntity_('agenda_puertas', { pageSize: 5000 }).rows;
     const unidadesPorModelo = {};
-    agenda.forEach(function(a) {
+    agenda.forEach(function (a) {
       const est = String(a.estado || '').toLowerCase();
       // R-16 & R-39 (SDD-009): Puertas "En confirmación" NO generan demanda de materiales
       if (/entregad|cancel|instalad|terminad|confirmaci[oó]n/.test(est)) return;
       const m = String(a.modelo || '').trim().toUpperCase();
       if (m) unidadesPorModelo[m] = (unidadesPorModelo[m] || 0) + Number(a.unidades || 0);
     });
-    bom.forEach(function(b) {
+    bom.forEach(function (b) {
       const u = unidadesPorModelo[String(b.modelo || '').trim().toUpperCase()] || 0;
       if (!u || !b.sku) return;
       proyecto[b.sku] = (proyecto[b.sku] || 0) + (u * Number(b.cantidad_por_puerta || 0)) / Number(P.REVISION_DIAS);
@@ -4696,9 +4748,9 @@ function fcBuildContext_() {
 
   const desde28 = fcAddDays_(hoy, -28);
   const atrib = {};
-  Object.keys(movsBySku).forEach(function(sku) {
+  Object.keys(movsBySku).forEach(function (sku) {
     let tot = 0; let ligado = 0;
-    movsBySku[sku].forEach(function(m) {
+    movsBySku[sku].forEach(function (m) {
       if (m.tipo !== 'Salida' || m.fecha < desde28) return;
       tot += m.cantidad;
       if (/puerta|dec-\d/i.test(m.obs)) ligado += m.cantidad;
@@ -4720,8 +4772,8 @@ function fcSkuInput_(ctx, cat, incluirProyeccion) {
   const movs = ctx.movsBySku[sku] || [];
   const ver = fcVerifiedStock_(cat, movs, ctx.comprasBySku[sku]);
   const grupo = fcGroupFor_(cat.descripcion, cat.categoria, cfg.grupo_usuario);
-  const faltantes = ctx.obs.filter(function(o) { return o.sku === sku && o.tipo === 'FALTANTE' && o.validacion === 'PENDIENTE_CONTEO'; })
-    .reduce(function(a, o) { return a + Number(o.cantidad || 0); }, 0);
+  const faltantes = ctx.obs.filter(function (o) { return o.sku === sku && o.tipo === 'FALTANTE' && o.validacion === 'PENDIENTE_CONTEO'; })
+    .reduce(function (a, o) { return a + Number(o.cantidad || 0); }, 0);
   return {
     sku: sku, descripcion: cat.descripcion, unidad: cat.unidad, categoria: cat.categoria,
     stock: ver.stock, stockSistema: ver.sistema, baseStock: ver.base, fechaConteo: ver.fecha_conteo,
@@ -4748,11 +4800,11 @@ const FC_SEV = { ROJO: 0, NARANJA: 1, AMARILLO: 2, GRIS: 3, VERDE: 4 };
 
 function fcComputeAll_(ctx, incluirProyeccion) {
   const out = [];
-  ctx.catalog.forEach(function(cat) {
+  ctx.catalog.forEach(function (cat) {
     if (!fcIsForecastable_(cat, ctx.cfgMap[cat.sku])) return;
     out.push(fcComputeSku_(fcSkuInput_(ctx, cat, incluirProyeccion)));
   });
-  out.sort(function(a, b) {
+  out.sort(function (a, b) {
     const d = FC_SEV[a.alerta.nivel] - FC_SEV[b.alerta.nivel];
     if (d !== 0) return d;
     return (a.dias_cobertura === null ? 1e9 : a.dias_cobertura) - (b.dias_cobertura === null ? 1e9 : b.dias_cobertura);
@@ -4766,7 +4818,7 @@ function fcSummary_(rows) {
     rojo: 0, naranja: 0, amarillo: 0, verde: 0, gris: 0,
     total_alertas: (rows || []).length,
   };
-  (rows || []).forEach(function(x) {
+  (rows || []).forEach(function (x) {
     const niv = String(x.alerta && x.alerta.nivel || 'GRIS').toUpperCase();
     if (r[niv] !== undefined) r[niv]++;
     const low = niv.toLowerCase();
@@ -4781,14 +4833,14 @@ function getMaterialForecast_(p) {
   p = p || {};
   const ctx = fcBuildContext_();
   let rows = fcComputeAll_(ctx, !!p.incluirProyeccion);
-  if (p.sku) rows = rows.filter(function(r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
-  if (p.alerta) rows = rows.filter(function(r) { return r.alerta.nivel === String(p.alerta).toUpperCase(); });
-  if (p.grupo_usuario) rows = rows.filter(function(r) { return String(r.grupo_usuario).toUpperCase() === String(p.grupo_usuario).toUpperCase(); });
-  if (p.confianza) rows = rows.filter(function(r) { return String(r.confianza).toUpperCase() === String(p.confianza).toUpperCase(); });
-  if (p.categoria) rows = rows.filter(function(r) { return String(r.categoria || '').toLowerCase() === String(p.categoria).toLowerCase(); });
+  if (p.sku) rows = rows.filter(function (r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
+  if (p.alerta) rows = rows.filter(function (r) { return r.alerta.nivel === String(p.alerta).toUpperCase(); });
+  if (p.grupo_usuario) rows = rows.filter(function (r) { return String(r.grupo_usuario).toUpperCase() === String(p.grupo_usuario).toUpperCase(); });
+  if (p.confianza) rows = rows.filter(function (r) { return String(r.confianza).toUpperCase() === String(p.confianza).toUpperCase(); });
+  if (p.categoria) rows = rows.filter(function (r) { return String(r.categoria || '').toLowerCase() === String(p.categoria).toLowerCase(); });
   if (p.q) {
     const q = String(p.q).toLowerCase();
-    rows = rows.filter(function(r) { return (r.sku + ' ' + r.descripcion).toLowerCase().indexOf(q) !== -1; });
+    rows = rows.filter(function (r) { return (r.sku + ' ' + r.descripcion).toLowerCase().indexOf(q) !== -1; });
   }
 
   const resumen = fcSummary_(rows);
@@ -4820,13 +4872,13 @@ function getStockoutAlerts_(p) {
   p = p || {};
   const niveles = (p.niveles && p.niveles.length) ? p.niveles : ['ROJO', 'NARANJA', 'AMARILLO'];
   const ctx = fcBuildContext_();
-  const rows = fcComputeAll_(ctx, false).filter(function(r) {
+  const rows = fcComputeAll_(ctx, false).filter(function (r) {
     return niveles.indexOf(r.alerta.nivel) !== -1 || (p.incluirGris && r.alerta.nivel === 'GRIS');
   });
   return {
     hoy: ctx.hoy,
     resumen: fcSummary_(rows),
-    alertas: rows.map(function(r) {
+    alertas: rows.map(function (r) {
       return {
         sku: r.sku, descripcion: r.descripcion, unidad: r.unidad, nivel: r.alerta.nivel,
         alerta: r.alerta.nivel,
@@ -4841,8 +4893,8 @@ function getStockoutAlerts_(p) {
 
 function getWeeklyPurchasePlan_(p) {
   const ctx = fcBuildContext_();
-  const catBy = {}; ctx.catalog.forEach(function(c) { catBy[c.sku] = c; });
-  const items = fcComputeAll_(ctx, false).filter(function(r) { return r.cantidad_sugerida > 0; }).map(function(r) {
+  const catBy = {}; ctx.catalog.forEach(function (c) { catBy[c.sku] = c; });
+  const items = fcComputeAll_(ctx, false).filter(function (r) { return r.cantidad_sugerida > 0; }).map(function (r) {
     const c = catBy[r.sku] || {};
     const precio = Number(c.precio_ref_neto || 0);
     return {
@@ -4858,14 +4910,14 @@ function getWeeklyPurchasePlan_(p) {
     };
   });
   const porProveedor = {};
-  items.forEach(function(i) { (porProveedor[i.proveedor] = porProveedor[i.proveedor] || []).push(i); });
+  items.forEach(function (i) { (porProveedor[i.proveedor] = porProveedor[i.proveedor] || []).push(i); });
   return {
     hoy: ctx.hoy,
     semana_desde: ctx.hoy,
     nota: 'Sugerencias; la emisión de compras requiere autorización humana.',
     total_items: items.length,
-    urgentes: items.filter(function(i) { return i.urgente || i.nivel === 'ROJO'; }).length,
-    costo_estimado_total: fcRound_(items.reduce(function(a, i) { return a + (i.costo_estimado || 0); }, 0), 2),
+    urgentes: items.filter(function (i) { return i.urgente || i.nivel === 'ROJO'; }).length,
+    costo_estimado_total: fcRound_(items.reduce(function (a, i) { return a + (i.costo_estimado || 0); }, 0), 2),
     por_proveedor: porProveedor,
     items: items,
   };
@@ -4880,7 +4932,7 @@ function fcNewId_(prefix) {
 }
 
 function fcOverlap_(obs, sku, ini, fin) {
-  return obs.some(function(o) {
+  return obs.some(function (o) {
     return o.sku === sku && o.tipo === 'CONSUMO' && o.fecha_inicial && o.fecha_final && o.validacion !== 'RECHAZADA' &&
       !(o.fecha_final < ini || o.fecha_inicial > fin);
   });
@@ -4930,7 +4982,7 @@ function resolveObservation_(p, user) {
   const lock = LockService.getScriptLock(); lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
   try {
     const t = fcRead_('obs');
-    const o = t.rows.filter(function(r) { return r.id === p.id; })[0];
+    const o = t.rows.filter(function (r) { return r.id === p.id; })[0];
     if (!o) throw appError_('NOT_FOUND', 'No existe la observación ' + p.id);
     const dec = String(p.decision || '').toUpperCase();
     if (dec === 'APROBAR') {
@@ -4958,25 +5010,25 @@ function updateConsumptionLearning_(user) {
 function fcRunLearning_(ctx, user, soloSku, motivoExtra) {
   const P = ctx.P; const mode = P.DIAS_MODO; const W = Number(P.VENTANA_APRENDIZAJE_DIAS); const hoy = ctx.hoy;
   const obsT = fcRead_('obs'); const obs = obsT.rows;
-  const learnT = fcRead_('learning'); const learn = {}; learnT.rows.forEach(function(r) { learn[r.sku] = r; });
+  const learnT = fcRead_('learning'); const learn = {}; learnT.rows.forEach(function (r) { learn[r.sku] = r; });
   const ahora = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
   const hist = []; const resumen = { ventanas_nuevas: 0, incorporadas: 0, anomalias: 0, skus_actualizados: [] };
   const ultima = {};
 
-  ctx.catalog.forEach(function(cat) {
+  ctx.catalog.forEach(function (cat) {
     const sku = cat.sku;
     if (soloSku && sku !== soloSku) return;
     if (!fcIsForecastable_(cat, ctx.cfgMap[sku])) return;
     const L = learn[sku];
     const desde = (L && L.ultima_fecha_procesada) ? fcAddDays_(L.ultima_fecha_procesada, 1) : ctx.dataStart;
     if (!desde || !ctx.dataStart) return;
-    fcBuildWindows_(desde, hoy, W, mode).forEach(function(w) {
+    fcBuildWindows_(desde, hoy, W, mode).forEach(function (w) {
       if (fcOverlap_(obs, sku, w.ini, w.fin)) { ultima[sku] = w.fin; return; }
       const net = fcNet_(ctx.movsBySku[sku], w.ini, w.fin);
       if (!L && !learn['_n_' + sku] && net <= 0) return;
       if (net < 0) { ultima[sku] = w.fin; return; }
       const id = 'AUTO-' + sku + '-' + w.ini + '-' + w.fin;
-      if (obs.some(function(o) { return o.id === id; })) { ultima[sku] = w.fin; return; }
+      if (obs.some(function (o) { return o.id === id; })) { ultima[sku] = w.fin; return; }
       obs.push({
         id: id, sku: sku, fecha_inicial: w.ini, fecha_final: w.fin, cantidad: net, dias_observados: W,
         ubicacion: 'Todos', proyecto: '', fuente: 'KARDEX_AUTO', tipo: 'CONSUMO', validacion: 'AUTO_OK',
@@ -4986,15 +5038,15 @@ function fcRunLearning_(ctx, user, soloSku, motivoExtra) {
       ultima[sku] = w.fin; resumen.ventanas_nuevas++;
     });
   });
-  Object.keys(learn).forEach(function(k) { if (k.indexOf('_n_') === 0) delete learn[k]; });
+  Object.keys(learn).forEach(function (k) { if (k.indexOf('_n_') === 0) delete learn[k]; });
 
-  const pend = obs.filter(function(o) {
+  const pend = obs.filter(function (o) {
     return o.tipo === 'CONSUMO' && o.incorporada === 'NO' && (!soloSku || o.sku === soloSku) &&
       ['VERIFICADA', 'AUTO_OK', 'APROBADA'].indexOf(o.validacion) !== -1 && o.fecha_inicial && o.fecha_final;
-  }).sort(function(a, b) { return a.fecha_final < b.fecha_final ? -1 : (a.fecha_final > b.fecha_final ? 1 : 0); });
+  }).sort(function (a, b) { return a.fecha_final < b.fecha_final ? -1 : (a.fecha_final > b.fecha_final ? 1 : 0); });
 
-  const catBy = {}; ctx.catalog.forEach(function(c) { catBy[c.sku] = c; });
-  pend.forEach(function(o) {
+  const catBy = {}; ctx.catalog.forEach(function (c) { catBy[c.sku] = c; });
+  pend.forEach(function (o) {
     const cfg = ctx.cfgMap[o.sku] || {};
     const alpha = Number(cfg.factor_aprendizaje) > 0 ? Number(cfg.factor_aprendizaje) : Number(P.FACTOR_APRENDIZAJE);
     let L = learn[o.sku];
@@ -5029,14 +5081,14 @@ function fcRunLearning_(ctx, user, soloSku, motivoExtra) {
     resumen.incorporadas++; if (resumen.skus_actualizados.indexOf(o.sku) === -1) resumen.skus_actualizados.push(o.sku);
   });
 
-  Object.keys(learn).forEach(function(sku) {
+  Object.keys(learn).forEach(function (sku) {
     const L = learn[sku];
     if (ultima[sku] && (!L.ultima_fecha_procesada || ultima[sku] > L.ultima_fecha_procesada)) L.ultima_fecha_procesada = ultima[sku];
-    const validas = obs.filter(function(o) { return o.sku === sku && o.tipo === 'CONSUMO' && o.incorporada === 'SI' && o.fuente !== 'PRODUCCION_SEED'; });
+    const validas = obs.filter(function (o) { return o.sku === sku && o.tipo === 'CONSUMO' && o.incorporada === 'SI' && o.fuente !== 'PRODUCCION_SEED'; });
     let span = 0;
     if (validas.length) {
-      const mn = validas.reduce(function(a, o) { return o.fecha_inicial < a ? o.fecha_inicial : a; }, validas[0].fecha_inicial);
-      const mx = validas.reduce(function(a, o) { return o.fecha_final > a ? o.fecha_final : a; }, validas[0].fecha_final);
+      const mn = validas.reduce(function (a, o) { return o.fecha_inicial < a ? o.fecha_inicial : a; }, validas[0].fecha_inicial);
+      const mx = validas.reduce(function (a, o) { return o.fecha_final > a ? o.fecha_final : a; }, validas[0].fecha_final);
       span = Math.round((fcParseDay_(mx) - fcParseDay_(mn)) / 86400000) + 1;
     }
     const cat = catBy[sku] || {};
@@ -5048,7 +5100,7 @@ function fcRunLearning_(ctx, user, soloSku, motivoExtra) {
   });
 
   fcWriteTable_('obs', obs);
-  fcWriteTable_('learning', Object.keys(learn).map(function(k) { return learn[k]; }));
+  fcWriteTable_('learning', Object.keys(learn).map(function (k) { return learn[k]; }));
   fcAppend_('learnHist', hist);
   return resumen;
 }
@@ -5057,7 +5109,7 @@ function fcRunLearning_(ctx, user, soloSku, motivoExtra) {
 
 function fcSnapshot_(ctx, rows) {
   const runId = 'FC-' + Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyyMMdd-HHmmss');
-  fcAppend_('history', rows.map(function(r) {
+  fcAppend_('history', rows.map(function (r) {
     return {
       run_id: runId, fecha: ctx.hoy, sku: r.sku, tasa_diaria: r.tasa_diaria === null ? '' : r.tasa_diaria,
       demanda_7d: r.demanda_7d === null ? '' : r.demanda_7d, demanda_estimada: r.demanda_cobertura_9d === null ? '' : r.demanda_cobertura_9d,
@@ -5073,15 +5125,15 @@ function fcRunWeeklyFeedback_(ctx) {
   const hist = fcRead_('history').rows; if (!hist.length) return { registrados: 0 };
   const objetivo = fcAddDays_(ctx.hoy, -(rev + 1));
   let fechaRun = null;
-  hist.forEach(function(h) { if (h.fecha <= objetivo && (!fechaRun || h.fecha > fechaRun)) fechaRun = h.fecha; });
+  hist.forEach(function (h) { if (h.fecha <= objetivo && (!fechaRun || h.fecha > fechaRun)) fechaRun = h.fecha; });
   if (!fechaRun) return { registrados: 0, nota: 'Aún no hay un pronóstico con ' + rev + ' días de antigüedad.' };
   const fin = fcAddOpDays_(fechaRun, rev, mode); if (fin >= ctx.hoy) return { registrados: 0 };
   const ini = fcNextOp_(fechaRun, mode);
-  const fbT = fcRead_('feedback'); const ya = {}; fbT.rows.forEach(function(f) { ya[f.id_pronostico] = 1; });
+  const fbT = fcRead_('feedback'); const ya = {}; fbT.rows.forEach(function (f) { ya[f.id_pronostico] = 1; });
   const lastRun = {};
-  hist.filter(function(h) { return h.fecha === fechaRun; }).forEach(function(h) { lastRun[h.sku] = h; });
+  hist.filter(function (h) { return h.fecha === fechaRun; }).forEach(function (h) { lastRun[h.sku] = h; });
   const nuevos = [];
-  Object.keys(lastRun).forEach(function(sku) {
+  Object.keys(lastRun).forEach(function (sku) {
     const h = lastRun[sku]; const id = h.run_id + '|' + sku;
     if (ya[id] || h.demanda_7d === '') return;
     const real = Math.max(0, fcNet_(ctx.movsBySku[sku], ini, fin));
@@ -5100,7 +5152,7 @@ function fcRunWeeklyFeedback_(ctx) {
 
 function registerForecastFeedback_(p, user) {
   if (!p || !p.run_id || !p.sku || p.consumo_real === undefined) throw appError_('VALIDATION', 'Requiere run_id, sku y consumo_real.');
-  const h = fcRead_('history').rows.filter(function(r) { return r.run_id === p.run_id && r.sku === p.sku; })[0];
+  const h = fcRead_('history').rows.filter(function (r) { return r.run_id === p.run_id && r.sku === p.sku; })[0];
   if (!h) throw appError_('NOT_FOUND', 'No existe esa ejecución/SKU en Forecast_History.');
   const real = Number(p.consumo_real); const prev = Number(h.demanda_7d || 0);
   const row = {
@@ -5115,15 +5167,15 @@ function registerForecastFeedback_(p, user) {
 
 function getForecastFeedback_(p) {
   let rows = fcRead_('feedback').rows;
-  if (p && p.sku) rows = rows.filter(function(r) { return r.sku === p.sku; });
-  const act = rows.reduce(function(a, r) { return a + Number(r.consumo_real || 0); }, 0);
-  const err = rows.reduce(function(a, r) { return a + Math.abs(Number(r.error_abs || 0)); }, 0);
+  if (p && p.sku) rows = rows.filter(function (r) { return r.sku === p.sku; });
+  const act = rows.reduce(function (a, r) { return a + Number(r.consumo_real || 0); }, 0);
+  const err = rows.reduce(function (a, r) { return a + Math.abs(Number(r.error_abs || 0)); }, 0);
   return { wape_pct: act > 0 ? fcRound_(err / act * 100, 1) : null, nota: 'WAPE = Σ|error| / Σ consumo real. Menor es mejor.', total: rows.length, rows: rows };
 }
 
 function getLearningHistory_(p) {
   const sku = p && p.sku;
-  const f = function(r) { return !sku || r.sku === sku; };
+  const f = function (r) { return !sku || r.sku === sku; };
   return {
     aprendizaje_actual: fcRead_('learning').rows.filter(f),
     historial: fcRead_('learnHist').rows.filter(f),
@@ -5134,9 +5186,9 @@ function getLearningHistory_(p) {
 function getForecastHistory_(p) {
   p = p || {};
   let rows = fcRead_('history').rows;
-  if (p.sku) rows = rows.filter(function(r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
-  if (p.desde) rows = rows.filter(function(r) { return String(r.fecha) >= String(p.desde); });
-  if (p.hasta) rows = rows.filter(function(r) { return String(r.fecha) <= String(p.hasta); });
+  if (p.sku) rows = rows.filter(function (r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
+  if (p.desde) rows = rows.filter(function (r) { return String(r.fecha) >= String(p.desde); });
+  if (p.hasta) rows = rows.filter(function (r) { return String(r.fecha) <= String(p.hasta); });
   const limit = Number(p.limit || 500);
   if (rows.length > limit) rows = rows.slice(-limit);
   return { total: rows.length, rows: rows };
@@ -5152,8 +5204,8 @@ function updateForecastParamsApi_(p, user) {
   const lock = LockService.getScriptLock(); lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
   try {
     const t = fcRead_('params');
-    const byKey = {}; t.rows.forEach(function(r) { byKey[r.clave] = r; });
-    Object.keys(updates).forEach(function(k) {
+    const byKey = {}; t.rows.forEach(function (r) { byKey[r.clave] = r; });
+    Object.keys(updates).forEach(function (k) {
       if (byKey[k]) {
         byKey[k].valor = updates[k];
       } else {
@@ -5169,7 +5221,7 @@ function updateForecastParamsApi_(p, user) {
 function getForecastConfigApi_(p) {
   p = p || {};
   let rows = fcRead_('config').rows;
-  if (p.sku) rows = rows.filter(function(r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
+  if (p.sku) rows = rows.filter(function (r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
   return { total: rows.length, rows: rows };
 }
 
@@ -5178,11 +5230,11 @@ function updateForecastConfigApi_(p, user) {
   const lock = LockService.getScriptLock(); lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
   try {
     const t = fcRead_('config');
-    const row = t.rows.filter(function(r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); })[0];
+    const row = t.rows.filter(function (r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); })[0];
     if (!row) throw appError_('NOT_FOUND', 'SKU no encontrado en Forecast_Config: ' + p.sku);
     const allowedFields = ['modo_prediccion', 'dias_seguridad', 'dias_revision', 'factor_aprendizaje', 'lead_time', 'empaque', 'minimo_compra', 'maximo_entrega', 'grupo_usuario', 'modo_consumo', 'notas'];
     const before = Object.assign({}, row);
-    allowedFields.forEach(function(f) {
+    allowedFields.forEach(function (f) {
       if (p.changes[f] !== undefined) row[f] = p.changes[f];
     });
     fcWriteTable_('config', t.rows);
@@ -5194,8 +5246,8 @@ function updateForecastConfigApi_(p, user) {
 function getForecastBomApi_(p) {
   p = p || {};
   let rows = fcRead_('bom').rows;
-  if (p.modelo) rows = rows.filter(function(r) { return String(r.modelo).toUpperCase() === String(p.modelo).toUpperCase(); });
-  if (p.sku) rows = rows.filter(function(r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
+  if (p.modelo) rows = rows.filter(function (r) { return String(r.modelo).toUpperCase() === String(p.modelo).toUpperCase(); });
+  if (p.sku) rows = rows.filter(function (r) { return String(r.sku).toUpperCase() === String(p.sku).toUpperCase(); });
   return { total: rows.length, rows: rows };
 }
 
@@ -5209,7 +5261,7 @@ function upsertForecastBomApi_(p, user) {
     const t = fcRead_('bom');
     const mod = String(p.modelo).trim().toUpperCase();
     const sku = String(p.sku).trim().toUpperCase();
-    const idx = t.rows.findIndex(function(r) { return String(r.modelo).trim().toUpperCase() === mod && String(r.sku).trim().toUpperCase() === sku; });
+    const idx = t.rows.findIndex(function (r) { return String(r.modelo).trim().toUpperCase() === mod && String(r.sku).trim().toUpperCase() === sku; });
     const rec = { modelo: mod, sku: sku, cantidad_por_puerta: Number(p.cantidad_por_puerta), notas: p.notas || '' };
     if (idx >= 0) t.rows[idx] = rec; else t.rows.push(rec);
     fcWriteTable_('bom', t.rows);
@@ -5225,7 +5277,7 @@ function deleteForecastBomApi_(p, user) {
     const t = fcRead_('bom');
     const mod = String(p.modelo).trim().toUpperCase();
     const sku = String(p.sku).trim().toUpperCase();
-    const next = t.rows.filter(function(r) { return !(String(r.modelo).trim().toUpperCase() === mod && String(r.sku).trim().toUpperCase() === sku); });
+    const next = t.rows.filter(function (r) { return !(String(r.modelo).trim().toUpperCase() === mod && String(r.sku).trim().toUpperCase() === sku); });
     if (next.length === t.rows.length) throw appError_('NOT_FOUND', 'No existe esa combinación modelo/sku en BOM_Puertas.');
     fcWriteTable_('bom', next);
     logAudit_(user, 'DELETE', 'bom_puertas', mod + '|' + sku, null, null);
@@ -5237,9 +5289,9 @@ function deleteForecastBomApi_(p, user) {
 
 function fcSendAlerts_(ctx, rows) {
   const to = String(ctx.P.ALERTAS_EMAIL || '').trim(); if (!to) return false;
-  const crit = rows.filter(function(r) { return r.alerta.nivel === 'ROJO' || r.alerta.nivel === 'NARANJA'; }).slice(0, 40);
+  const crit = rows.filter(function (r) { return r.alerta.nivel === 'ROJO' || r.alerta.nivel === 'NARANJA'; }).slice(0, 40);
   if (!crit.length) return false;
-  const body = crit.map(function(r) {
+  const body = crit.map(function (r) {
     return '[' + r.alerta.nivel + '] ' + r.sku + ' — ' + r.descripcion + '\n   Stock: ' + r.stock_fisico + ' ' + (r.unidad || '') +
       ' | Consumo: ' + (r.tasa_diaria === null ? 's/d' : r.tasa_diaria + '/día') + ' | Agota: ' + (r.fecha_agotamiento || '—') +
       ' | Sugerido: ' + r.cantidad_sugerida + '\n   ' + r.alerta.causa + '\n   → ' + r.alerta.accion;
@@ -5268,7 +5320,7 @@ function runDailyForecast() {
 }
 
 function installForecastTriggers() {
-  ScriptApp.getProjectTriggers().forEach(function(t) {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'runDailyForecast') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('runDailyForecast')
@@ -5287,17 +5339,17 @@ function fcSetup_(user) {
   const lock = LockService.getScriptLock(); lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
   try {
     const report = { hojas: [], semillas: [], skus_sin_catalogo: [], config_agregada: 0 };
-    Object.keys(FC_TABLES).forEach(function(k) { fcTable_(k, true); report.hojas.push(FC_TABLES[k].name); });
+    Object.keys(FC_TABLES).forEach(function (k) { fcTable_(k, true); report.hojas.push(FC_TABLES[k].name); });
 
-    const pT = fcRead_('params'); const have = {}; pT.rows.forEach(function(r) { have[r.clave] = 1; });
-    fcAppend_('params', FC_DEFAULT_PARAMS.filter(function(d) { return !have[d[0]]; }).map(function(d) {
+    const pT = fcRead_('params'); const have = {}; pT.rows.forEach(function (r) { have[r.clave] = 1; });
+    fcAppend_('params', FC_DEFAULT_PARAMS.filter(function (d) { return !have[d[0]]; }).map(function (d) {
       return { clave: d[0], valor: d[1], nota: d[2] };
     }));
 
-    const catalog = listEntity_('catalogo', { pageSize: 5000 }).rows.filter(function(r) { return r.sku; });
-    const cT = fcRead_('config'); const cHave = {}; cT.rows.forEach(function(r) { cHave[r.sku] = 1; });
-    const vigil = {}; FC_SEEDS.forEach(function(s) { if (s.tipo === 'VIGILANCIA') vigil[s.sku] = 1; });
-    catalog.forEach(function(c) {
+    const catalog = listEntity_('catalogo', { pageSize: 5000 }).rows.filter(function (r) { return r.sku; });
+    const cT = fcRead_('config'); const cHave = {}; cT.rows.forEach(function (r) { cHave[r.sku] = 1; });
+    const vigil = {}; FC_SEEDS.forEach(function (s) { if (s.tipo === 'VIGILANCIA') vigil[s.sku] = 1; });
+    catalog.forEach(function (c) {
       if (cHave[c.sku]) return;
       cT.rows.push({
         sku: c.sku, unidad: c.unidad, modo_prediccion: vigil[c.sku] ? 'VIGILANCIA' : 'AUTO',
@@ -5311,13 +5363,13 @@ function fcSetup_(user) {
     });
     fcWriteTable_('config', cT.rows);
 
-    const oT = fcRead_('obs'); const lT = fcRead_('learning'); const lHave = {}; lT.rows.forEach(function(r) { lHave[r.sku] = r; });
-    const catBy = {}; catalog.forEach(function(c) { catBy[c.sku] = c; });
+    const oT = fcRead_('obs'); const lT = fcRead_('learning'); const lHave = {}; lT.rows.forEach(function (r) { lHave[r.sku] = r; });
+    const catBy = {}; catalog.forEach(function (c) { catBy[c.sku] = c; });
     const ahora = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
-    FC_SEEDS.forEach(function(s) {
+    FC_SEEDS.forEach(function (s) {
       if (!catBy[s.sku]) { report.skus_sin_catalogo.push(s.alias + ' (' + s.sku + ')'); return; }
       const id = 'SEED-' + s.sku;
-      if (oT.rows.some(function(o) { return o.id === id; })) return;
+      if (oT.rows.some(function (o) { return o.id === id; })) return;
       if (s.tipo === 'CONSUMO') {
         const tasa = s.cantidad / s.dias;
         oT.rows.push({
@@ -5394,9 +5446,9 @@ function empaquetarBarras_(piezasMetros, largoBarraM, retazoMinM, desperdicioPct
   const desp = Number(desperdicioPct !== undefined ? desperdicioPct : SDD014_DEFAULTS.DESPERDICIO_BARRA_PCT);
 
   const ord = (piezasMetros || [])
-    .map(function(x) { return Number(x); })
-    .filter(function(x) { return x > 0 && x <= largo; })
-    .sort(function(a, b) { return b - a; });
+    .map(function (x) { return Number(x); })
+    .filter(function (x) { return x > 0 && x <= largo; })
+    .sort(function (a, b) { return b - a; });
 
   const barras = [];
   for (let i = 0; i < ord.length; i++) {
@@ -5417,23 +5469,23 @@ function empaquetarBarras_(piezasMetros, largoBarraM, retazoMinM, desperdicioPct
 
   const barrasBase = barras.length;
   const barrasConDesp = barrasBase > 0 ? Math.ceil(barrasBase * (1 + desp) - 1e-9) : 0;
-  const retazosAprovechables = barras.map(function(b) { return b.resto; }).filter(function(r) { return r >= retMin; });
+  const retazosAprovechables = barras.map(function (b) { return b.resto; }).filter(function (r) { return r >= retMin; });
 
   return {
     barras_base: barrasBase,
     barras_pedir: barrasConDesp,
     retazos_m: retazosAprovechables,
-    total_metros: Number(ord.reduce(function(a, b) { return a + b; }, 0).toFixed(2)),
+    total_metros: Number(ord.reduce(function (a, b) { return a + b; }, 0).toFixed(2)),
   };
 }
 
 function sddStats_(arr) {
-  const nums = (arr || []).map(Number).filter(function(n) { return !isNaN(n); });
+  const nums = (arr || []).map(Number).filter(function (n) { return !isNaN(n); });
   const n = nums.length;
   if (!n) return { n: 0, media: 0, sd: 0 };
-  const media = nums.reduce(function(a, b) { return a + b; }, 0) / n;
+  const media = nums.reduce(function (a, b) { return a + b; }, 0) / n;
   if (n < 2) return { n: n, media: media, sd: 0 };
-  const variance = nums.reduce(function(acc, v) { return acc + Math.pow(v - media, 2); }, 0) / (n - 1);
+  const variance = nums.reduce(function (acc, v) { return acc + Math.pow(v - media, 2); }, 0) / (n - 1);
   return { n: n, media: media, sd: Math.sqrt(variance) };
 }
 
@@ -5515,11 +5567,11 @@ function handleCalidadBloqueos_(params) {
   const puertas = listEntity_('agenda_puertas', { pageSize: 5000 }).rows;
 
   const catMap = {};
-  catRows.forEach(function(c) { if (c.sku) catMap[String(c.sku).toUpperCase()] = c; });
+  catRows.forEach(function (c) { if (c.sku) catMap[String(c.sku).toUpperCase()] = c; });
 
   const bloqueos = [];
 
-  catRows.forEach(function(c) {
+  catRows.forEach(function (c) {
     if (params && params.sku && String(c.sku).toUpperCase() !== String(params.sku).toUpperCase()) return;
     const sis = Number(c.stock_actual || 0);
     const con = c.ultimo_conteo;
@@ -5541,7 +5593,7 @@ function handleCalidadBloqueos_(params) {
     }
   });
 
-  valRows.forEach(function(v) {
+  valRows.forEach(function (v) {
     if (String(v.estado || '').toUpperCase() === 'PENDIENTE') {
       bloqueos.push({
         codigo: 'G-03', severidad: 'ADVERTENCIA', sku: v.sku, modelo: v.modelo_puerta,
@@ -5556,7 +5608,7 @@ function handleCalidadBloqueos_(params) {
     }
   });
 
-  puertas.forEach(function(p) {
+  puertas.forEach(function (p) {
     const est = String(p.estado || '').toLowerCase();
     if (!/programad|por fabricar/.test(est) || /confirmaci[oó]n/.test(est)) return;
     if (!p.medidas || !p.cerradura) {
@@ -5567,7 +5619,7 @@ function handleCalidadBloqueos_(params) {
     }
   });
 
-  polRows.forEach(function(pol) {
+  polRows.forEach(function (pol) {
     if (Number(pol.precio_unit_sin_iva || 0) <= 0) {
       bloqueos.push({
         codigo: 'G-09', severidad: 'ADVERTENCIA', sku: pol.sku,
@@ -5578,8 +5630,8 @@ function handleCalidadBloqueos_(params) {
 
   return {
     total: bloqueos.length,
-    bloqueos_criticos: bloqueos.filter(function(b) { return b.severidad === 'BLOQUEO'; }).length,
-    advertencias: bloqueos.filter(function(b) { return b.severidad === 'ADVERTENCIA'; }).length,
+    bloqueos_criticos: bloqueos.filter(function (b) { return b.severidad === 'BLOQUEO'; }).length,
+    advertencias: bloqueos.filter(function (b) { return b.severidad === 'ADVERTENCIA'; }).length,
     items: bloqueos,
   };
 }
@@ -5587,19 +5639,19 @@ function handleCalidadBloqueos_(params) {
 function handleToleranciaGet_(params) {
   const P = fcParams_();
   const polRows = listEntity_('politica_sku', { pageSize: 1000 }).rows;
-  const errRows = listEntity_('control_error', { pageSize: 2000 }).rows.filter(function(r) {
+  const errRows = listEntity_('control_error', { pageSize: 2000 }).rows.filter(function (r) {
     return String(r.ajuste_regla || '').indexOf('[EJEMPLO') === -1;
   });
 
   const targetPols = (params && params.sku)
-    ? polRows.filter(function(r) { return String(r.sku).toUpperCase() === String(params.sku).toUpperCase(); })
+    ? polRows.filter(function (r) { return String(r.sku).toUpperCase() === String(params.sku).toUpperCase(); })
     : polRows;
 
-  const res = targetPols.map(function(pol) {
+  const res = targetPols.map(function (pol) {
     const skuU = String(pol.sku).toUpperCase();
-    const hist = errRows.filter(function(e) { return String(e.sku).toUpperCase() === skuU; }).slice(-8);
-    const errPcts = hist.map(function(e) { return Number(e.error_pct || 0); });
-    const faltRec = hist.slice(-2).filter(function(e) { return String(e.estado || '').toUpperCase() === 'FALTANTE'; }).length;
+    const hist = errRows.filter(function (e) { return String(e.sku).toUpperCase() === skuU; }).slice(-8);
+    const errPcts = hist.map(function (e) { return Number(e.error_pct || 0); });
+    const faltRec = hist.slice(-2).filter(function (e) { return String(e.estado || '').toUpperCase() === 'FALTANTE'; }).length;
     let sobrConsec = 0;
     for (let i = hist.length - 1; i >= 0; i--) {
       if (Number(hist[i].error_pct || 0) > 0.30) sobrConsec++; else break;
@@ -5617,14 +5669,14 @@ function handleSolicitudGenerar_(params, user, requestId) {
   const P = fcParams_();
 
   const ctx = fcBuildContext_();
-  const catMap = {}; ctx.catalog.forEach(function(c) { catMap[String(c.sku).toUpperCase()] = c; });
-  const polMap = {}; listEntity_('politica_sku', { pageSize: 1000 }).rows.forEach(function(p) { polMap[String(p.sku).toUpperCase()] = p; });
+  const catMap = {}; ctx.catalog.forEach(function (c) { catMap[String(c.sku).toUpperCase()] = c; });
+  const polMap = {}; listEntity_('politica_sku', { pageSize: 1000 }).rows.forEach(function (p) { polMap[String(p.sku).toUpperCase()] = p; });
   const bomRows = fcRead_('bom').rows;
   const puertas = listEntity_('agenda_puertas', { pageSize: 5000 }).rows;
 
   const puertasValidas = [];
   const puertasExcluidas = [];
-  puertas.forEach(function(pt) {
+  puertas.forEach(function (pt) {
     const est = String(pt.estado || '').toLowerCase();
     if (!/programad|por fabricar/.test(est) || /confirmaci[oó]n/.test(est)) return;
     if (sede !== 'Todos' && pt.taller && normalizarTaller_(pt.taller) !== sede) return;
@@ -5637,11 +5689,11 @@ function handleSolicitudGenerar_(params, user, requestId) {
 
   const demandaPorSku = {};
   const puertasPorSku = {};
-  puertasValidas.forEach(function(pt) {
+  puertasValidas.forEach(function (pt) {
     const mod = String(pt.modelo || '').trim().toUpperCase();
     const unid = Math.max(1, Number(pt.unidades || 1));
     const skusPropios = {};
-    bomRows.filter(function(b) { return String(b.modelo || '').trim().toUpperCase() === mod; }).forEach(function(b) {
+    bomRows.filter(function (b) { return String(b.modelo || '').trim().toUpperCase() === mod; }).forEach(function (b) {
       const s = String(b.sku || '').toUpperCase();
       skusPropios[s] = true;
       const q = unid * Number(b.cantidad_por_puerta || 0);
@@ -5650,7 +5702,7 @@ function handleSolicitudGenerar_(params, user, requestId) {
         (puertasPorSku[s] = puertasPorSku[s] || []).push(pt.sku_puerta);
       }
     });
-    bomRows.filter(function(b) { return String(b.modelo || '').trim() === '*'; }).forEach(function(b) {
+    bomRows.filter(function (b) { return String(b.modelo || '').trim() === '*'; }).forEach(function (b) {
       const s = String(b.sku || '').toUpperCase();
       if (skusPropios[s]) return;
       const q = unid * Number(b.cantidad_por_puerta || 0);
@@ -5666,15 +5718,15 @@ function handleSolicitudGenerar_(params, user, requestId) {
   const skusAgregados = {};
 
   const tolList = handleToleranciaGet_({}).items;
-  const tolMap = {}; tolList.forEach(function(t) { tolMap[t.sku] = t; });
+  const tolMap = {}; tolList.forEach(function (t) { tolMap[t.sku] = t; });
 
-  Object.keys(demandaPorSku).forEach(function(sku) {
+  Object.keys(demandaPorSku).forEach(function (sku) {
     skusAgregados[sku] = true;
     const cat = catMap[sku] || {};
     const pol = polMap[sku] || {};
     const ver = cat.sku ? fcVerifiedStock_(cat, ctx.movsBySku[sku], ctx.comprasBySku[sku]) : { stock: 0 };
     const enTrans = fcPendingReceipts_(ctx.comprasBySku[sku], Number(P.LEAD_TIME_DEFAULT || 2), P.DIAS_MODO)
-      .reduce(function(a, p) { return a + p.cantidad; }, 0);
+      .reduce(function (a, p) { return a + p.cantidad; }, 0);
     const demBruta = demandaPorSku[sku];
     const esMetal = /^MET-/.test(sku);
     const factorRonda = (esMetal && ronda === 1) ? sddParam_(P, 'RONDA1_PCT') : 1;
@@ -5701,7 +5753,7 @@ function handleSolicitudGenerar_(params, user, requestId) {
     });
   });
 
-  forecastAll.forEach(function(fcItem) {
+  forecastAll.forEach(function (fcItem) {
     const sku = String(fcItem.sku).toUpperCase();
     if (skusAgregados[sku] || !(fcItem.cantidad_sugerida > 0)) return;
     const pol = polMap[sku] || {};
@@ -5748,7 +5800,7 @@ function handleSolicitudGenerar_(params, user, requestId) {
   };
   createRow_('solicitudes_cab', cabPayload, user, requestId);
 
-  lineasCalculadas.forEach(function(lin, idx) {
+  lineasCalculadas.forEach(function (lin, idx) {
     createRow_('solicitudes_det', Object.assign({}, lin, {
       sol_id: solId,
       linea: idx + 1,
@@ -5773,8 +5825,8 @@ function handleSolicitudGenerar_(params, user, requestId) {
 function handleSolicitudList_(params) {
   const cabs = listEntity_('solicitudes_cab', params || { pageSize: 200 }).rows;
   const dets = listEntity_('solicitudes_det', { pageSize: 5000 }).rows;
-  const rows = cabs.map(function(c) {
-    const ls = dets.filter(function(d) { return d.sol_id === c.sol_id; });
+  const rows = cabs.map(function (c) {
+    const ls = dets.filter(function (d) { return d.sol_id === c.sol_id; });
     return Object.assign({}, c, { total_lineas: ls.length, lineas: ls });
   });
   return { total: rows.length, rows: rows };
@@ -5818,10 +5870,10 @@ function handleRecepcionRegistrarSolicitud_(params, user, requestId) {
   const sol = handleSolicitudGet_({ sol_id: params.sol_id });
   const results = [];
 
-  params.lineas.forEach(function(lin, idx) {
+  params.lineas.forEach(function (lin, idx) {
     const qRec = Number(lin.cant_recibida || 0);
     if (qRec <= 0) return;
-    const detMatch = (sol.lineas || []).find(function(d) {
+    const detMatch = (sol.lineas || []).find(function (d) {
       return String(d.sku).toUpperCase() === String(lin.sku).toUpperCase();
     });
     const recRes = handleRecepcionesCreate_({
@@ -5845,7 +5897,7 @@ function handleRecepcionRegistrarSolicitud_(params, user, requestId) {
   });
 
   const solPost = handleSolicitudGet_({ sol_id: params.sol_id });
-  const todasCompletas = solPost.lineas.length > 0 && solPost.lineas.every(function(d) { return d.estado_linea === 'COMPLETA'; });
+  const todasCompletas = solPost.lineas.length > 0 && solPost.lineas.every(function (d) { return d.estado_linea === 'COMPLETA'; });
   handleSolicitudUpdate_({
     sol_id: params.sol_id,
     changes: { estado: todasCompletas ? 'CERRADA' : 'RECIBIDA PARCIAL' },
@@ -5860,23 +5912,23 @@ function handleControlCerrarSemana_(params, user, requestId) {
   const polRows = listEntity_('politica_sku', { pageSize: 1000 }).rows;
   const errExist = listEntity_('control_error', { pageSize: 2000 }).rows;
   const existKey = {};
-  errExist.forEach(function(e) { existKey[String(e.semana) + '|' + String(e.sku).toUpperCase()] = true; });
+  errExist.forEach(function (e) { existKey[String(e.semana) + '|' + String(e.sku).toUpperCase()] = true; });
 
   const desde7 = fcAddDays_(ctx.hoy, -7);
-  const compras7 = ctx.compras.filter(function(c) { return String(c.fecha || '') >= desde7; });
-  const movs7 = ctx.movs.filter(function(m) { return String(m.fecha || '') >= desde7 && m.tipo.indexOf('Salida') === 0; });
+  const compras7 = ctx.compras.filter(function (c) { return String(c.fecha || '') >= desde7; });
+  const movs7 = ctx.movs.filter(function (m) { return String(m.fecha || '') >= desde7 && m.tipo.indexOf('Salida') === 0; });
 
   const creados = [];
-  polRows.forEach(function(pol) {
+  polRows.forEach(function (pol) {
     const skuU = String(pol.sku).toUpperCase();
     if (existKey[semanaIso + '|' + skuU]) return;
-    const compReal = compras7.filter(function(c) { return String(c.sku).toUpperCase() === skuU; })
-      .reduce(function(a, c) { return a + Number(c.cant_recibida || 0); }, 0);
-    const consReal = movs7.filter(function(m) { return String(m.sku).toUpperCase() === skuU; })
-      .reduce(function(a, m) { return a + Number(m.cantidad || 0); }, 0);
+    const compReal = compras7.filter(function (c) { return String(c.sku).toUpperCase() === skuU; })
+      .reduce(function (a, c) { return a + Number(c.cant_recibida || 0); }, 0);
+    const consReal = movs7.filter(function (m) { return String(m.sku).toUpperCase() === skuU; })
+      .reduce(function (a, m) { return a + Number(m.cantidad || 0); }, 0);
     if (compReal === 0 && consReal === 0) return;
 
-    const cat = ctx.catalog.find(function(c) { return String(c.sku).toUpperCase() === skuU; }) || {};
+    const cat = ctx.catalog.find(function (c) { return String(c.sku).toUpperCase() === skuU; }) || {};
     const ver = cat.sku ? fcVerifiedStock_(cat, ctx.movsBySku[skuU], ctx.comprasBySku[skuU]) : { stock: 0 };
     const stockIni = Math.max(0, ver.stock - compReal + consReal);
 
@@ -5896,7 +5948,7 @@ function handleControlCerrarSemana_(params, user, requestId) {
   });
 
   const fbRes = fcRunWeeklyFeedback_(ctx);
-  const tolPropuestas = handleToleranciaGet_({}).items.filter(function(t) {
+  const tolPropuestas = handleToleranciaGet_({}).items.filter(function (t) {
     return t.colchon_propuesto !== t.colchon_actual || t.alerta_sesgo;
   });
 
@@ -5926,7 +5978,7 @@ function setupV44Sheets_() {
     },
   ];
   const created = [];
-  defs.forEach(function(d) {
+  defs.forEach(function (d) {
     if (!ss.getSheetByName(d.name)) {
       const sh = ss.insertSheet(d.name);
       sh.getRange(1, 1, 1, d.headers.length).setValues([d.headers]);
@@ -6002,7 +6054,7 @@ const REGLAS_INICIALES_CANONICAS = [
 
 /**
  * Proxy de inferencia hacia Groq Cloud API
- * Zero-Leak: La GROQ_API_KEY reside exclusivamente en Script Properties.
+ * Zero-Leak: La GROQ_API_KEY reside exclusivamente en Script Properties de Google Apps Script.
  */
 function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
   try {
@@ -6011,7 +6063,7 @@ function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
       return {
         ok: false,
         error: 'NO_GROQ_KEY',
-        message: 'GROQ_API_KEY no configurada en Script Properties de Google Apps Script.',
+        message: 'GROQ_API_KEY no configurada en Script Properties de Google Apps Script. Configúrela ejecutando setupV4("su_clave") o en Configuración del Proyecto.',
       };
     }
 
@@ -6082,7 +6134,7 @@ function getReglasActivasCached_() {
   if (cachedStr) {
     try {
       return JSON.parse(cachedStr);
-    } catch (e) {}
+    } catch (e) { }
   }
 
   // Si hubo cache miss, leer de Sheets o usar iniciales
@@ -6102,7 +6154,7 @@ function getReglasActivasCached_() {
 
   try {
     cache.put('dicorms_reglas_activas', JSON.stringify(reglas), 21600);
-  } catch (e) {}
+  } catch (e) { }
 
   return reglas;
 }
@@ -6323,30 +6375,58 @@ function handleValidarConAgente_(params, user, requestId) {
             estado: 'PROPUESTA',
             origen: 'GUARDIAN_20B',
           }, user, null);
-        } catch (e) {}
+        } catch (e) { }
       }
     }
   }
 
-  // 3. REGISTRAR EVENTO EN LOG_AGENTE_EVENTOS
-  try {
-    const timestampIso = new Date().toISOString();
-    const eventRow = {
-      timestamp: timestampIso,
-      modulo: modulo,
-      status: agenteDecision.status,
-      payload_json: JSON.stringify(movimiento),
-      respuesta_json: JSON.stringify(agenteDecision),
-    };
-    createRow_('log_agente_eventos', eventRow, user, requestId);
-  } catch (errLog) {
-    // No interrumpir si el log falla
-  }
+  // 3. REGISTRAR EVENTO EN LOG_AGENTE_EVENTOS (Soporte dinámico para estructura de columnas del libro)
+  registrarEventoAgenteDinamico_(modulo, agenteDecision.status, agenteDecision, movimiento);
 
   return {
     ok: true,
     agente: agenteDecision,
   };
+}
+
+/**
+ * Registra un evento adaptándose dinámicamente a las columnas existentes en Log_Agente_Eventos
+ */
+function registrarEventoAgenteDinamico_(modulo, status, agenteDecision, movimiento) {
+  try {
+    const ss = getSpreadsheet_();
+    let sheet = ss.getSheetByName('Log_Agente_Eventos');
+    if (!sheet) {
+      sheet = ss.insertSheet('Log_Agente_Eventos');
+      sheet.appendRow(['modulo', 'status_agente', 'titulo', 'explicacion', 'payload_json']);
+      sheet.setFrozenRows(1);
+    }
+    const lastCol = Math.max(1, sheet.getLastColumn());
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h).trim().toLowerCase();
+    });
+
+    const nowIso = new Date().toISOString();
+    const payloadStr = typeof movimiento === 'string' ? movimiento : JSON.stringify(movimiento || {});
+    const respStr = typeof agenteDecision === 'string' ? agenteDecision : JSON.stringify(agenteDecision || {});
+
+    const rowData = [];
+    headers.forEach(function (h) {
+      if (h === 'modulo') rowData.push(String(modulo || 'MOVIMIENTOS'));
+      else if (h === 'status_agente' || h === 'status') rowData.push(String(status || 'INFO'));
+      else if (h === 'titulo') rowData.push(String(agenteDecision && agenteDecision.titulo ? agenteDecision.titulo : ''));
+      else if (h === 'explicacion') rowData.push(String(agenteDecision && agenteDecision.explicacion ? agenteDecision.explicacion : ''));
+      else if (h === 'payload_json') rowData.push(payloadStr);
+      else if (h === 'respuesta_json') rowData.push(respStr);
+      else if (h === 'timestamp' || h === 'fecha') rowData.push(nowIso);
+      else rowData.push('');
+    });
+
+    sheet.appendRow(rowData);
+  } catch (errLog) {
+    // No interrumpir si el log falla
+  }
+}
 }
 
 /**
@@ -6360,7 +6440,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
   try {
     const evRes = handleListLogEventos_({ limit: 40 });
     ultimosEventos = evRes.eventos || [];
-  } catch (e) {}
+  } catch (e) { }
 
   const systemPrompt = [
     'Eres el Arquitecto Auditor Senior de DICORMS Web (Grupo Decorm, El Salvador).',
@@ -6413,7 +6493,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
             estado: 'PROPUESTA',
             origen: 'AUDITORIA_SEMANAL_120B',
           }, user, null);
-        } catch (e) {}
+        } catch (e) { }
       });
     }
 
@@ -6430,7 +6510,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
             estado: 'PROPUESTA',
             origen: 'AUDITORIA_SEMANAL_120B',
           }, user, null);
-        } catch (e) {}
+        } catch (e) { }
       });
     }
   }
@@ -6444,7 +6524,7 @@ function handleAuditoriaSemanal_(params, user, requestId) {
       payload_json: JSON.stringify({ eventos_analizados: ultimosEventos.length }),
       respuesta_json: JSON.stringify(auditoriaData),
     }, user, requestId);
-  } catch (e) {}
+  } catch (e) { }
 
   return {
     ok: true,
