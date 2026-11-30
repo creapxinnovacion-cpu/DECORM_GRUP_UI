@@ -45,7 +45,7 @@ const SCRIPT_CONFIG = {
   IDEMPOTENCY_TTL_SEC: 21600,        // 6 horas en CacheService
   LOCK_TIMEOUT_MS: 30000,
   FACTOR_PEDIDO: 1.9,
-  VERSION: '4.3.0.0',
+  VERSION: '4.4.0.0',
   CAPACITY_BUFFER_ROWS: 50,
 };
 
@@ -377,8 +377,11 @@ const SCHEMA = {
       cerradura: 'Cerradura',
       haladera: 'Haladera',
       chambrana: 'Chambrana',
+      platina: 'Platina',
       notas_tecnicas: 'Notas Técnicas',
       taller: 'Taller',
+      uid: 'uid',
+      updated_at: 'updated_at',
     },
     computed: {},
     types: {
@@ -612,6 +615,98 @@ const SCHEMA = {
       lemus_sin_iva: 'number',
     },
   },
+
+  // --- ENTIDADES v4.4 (SDD-014: SOLICITUDES SEMANALES Y APRENDIZAJE BOM) ---
+  solicitudes_cab: {
+    sheet: 'Solicitudes_Cab',
+    headerRow: 1,
+    firstRow: 2,
+    pk: 'sol_id',
+    slotCols: ['sol_id'],
+    inputs: {
+      sol_id: 'sol_id',
+      fecha: 'fecha',
+      semana_iso: 'semana_iso',
+      sede: 'sede',
+      estado: 'estado',
+      creada_por: 'creada_por',
+      aprobada_por: 'aprobada_por',
+      confianza: 'confianza',
+      bloqueos: 'bloqueos',
+      nota: 'nota',
+      uid: 'uid',
+      updated_at: 'updated_at',
+    },
+    computed: {},
+    types: {
+      fecha: 'date',
+    },
+  },
+
+  solicitudes_det: {
+    sheet: 'Solicitudes_Det',
+    headerRow: 1,
+    firstRow: 2,
+    pk: 'uid',
+    slotCols: ['sol_id', 'sku'],
+    inputs: {
+      sol_id: 'sol_id',
+      linea: 'linea',
+      sku: 'sku',
+      descripcion: 'descripcion',
+      unidad: 'unidad',
+      origen_demanda: 'origen_demanda',
+      cant_calculada: 'cant_calculada',
+      cant_solicitada: 'cant_solicitada',
+      rango_min: 'rango_min',
+      rango_max: 'rango_max',
+      tolerancia_pct: 'tolerancia_pct',
+      puertas_ref: 'puertas_ref',
+      cubeta: 'cubeta',
+      stock_conciliado: 'stock_conciliado',
+      en_transito: 'en_transito',
+      cant_recibida: 'cant_recibida',
+      estado_linea: 'estado_linea',
+      uid: 'uid',
+    },
+    computed: {},
+    types: {
+      linea: 'number',
+      cant_calculada: 'number',
+      cant_solicitada: 'number',
+      rango_min: 'number',
+      rango_max: 'number',
+      tolerancia_pct: 'number',
+      stock_conciliado: 'number',
+      en_transito: 'number',
+      cant_recibida: 'number',
+    },
+  },
+
+  bom_observaciones: {
+    sheet: 'BOM_Observaciones',
+    headerRow: 1,
+    firstRow: 2,
+    pk: 'obs_id',
+    slotCols: ['obs_id', 'sku'],
+    inputs: {
+      obs_id: 'obs_id',
+      modelo: 'modelo',
+      sku: 'sku',
+      puerta_sku: 'puerta_sku',
+      cantidad_real: 'cantidad_real',
+      m2: 'm2',
+      fecha: 'fecha',
+      valida: 'valida',
+      motivo_descarte: 'motivo_descarte',
+    },
+    computed: {},
+    types: {
+      cantidad_real: 'number',
+      m2: 'number',
+      fecha: 'date',
+    },
+  },
 };
 
 /* ========================================================================== *
@@ -632,6 +727,8 @@ const ROLE_PERMISSIONS = {
     'controlError.list', 'controlError.create', 'controlError.update', 'controlError.clear', 'controlError.summary',
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar', 'bomValidacion.clear',
     'metalesPrecios.list', 'metalesPrecios.upsert',
+    'solicitud.generar', 'solicitud.list', 'solicitud.get', 'solicitud.update', 'solicitud.aprobar', 'solicitud.enviar',
+    'recepcion.registrarSolicitud', 'control.cerrarSemana', 'bom.observaciones.list', 'bom.observaciones.create', 'tolerancia.get', 'calidad.bloqueos',
   ],
   bodega: [
     'auth.me', 'config.get',
@@ -647,11 +744,13 @@ const ROLE_PERMISSIONS = {
     'politica.list', 'controlError.list', 'controlError.summary',
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
     'metalesPrecios.list',
+    'solicitud.list', 'solicitud.get', 'recepcion.registrarSolicitud', 'bom.observaciones.create', 'bom.observaciones.list', 'tolerancia.get',
   ],
   taller: [
     'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'dashboard.get',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch',
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
+    'bom.observaciones.create', 'bom.observaciones.list',
   ],
   lectura: [
     'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex',
@@ -659,6 +758,7 @@ const ROLE_PERMISSIONS = {
     'equivalencias.list', 'conciliacion.get', 'dashboard.get', 'puertas.list',
     'instaladores.list',
     'politica.list', 'controlError.list', 'controlError.summary', 'bomValidacion.list', 'metalesPrecios.list',
+    'solicitud.list', 'solicitud.get', 'tolerancia.get', 'calidad.bloqueos', 'bom.observaciones.list',
   ],
 };
 
@@ -694,7 +794,7 @@ function doGet(e) {
         ok: true,
         data: {
           service: 'DICORMS Unified API (CRUD + ForecastService)',
-          version: '4.3.0.0',
+          version: '4.4.0.0',
           forecast_model: FC.VERSION,
           timezone: SCRIPT_CONFIG.TIMEZONE,
           enforce_auth: PropertiesService.getScriptProperties().getProperty('ENFORCE_AUTH') === 'true',
@@ -702,12 +802,64 @@ function doGet(e) {
         },
       });
     }
+    if (action === 'getVersions') {
+      return handleGetVersions(e);
+    }
     const token = (e && e.parameter && e.parameter.token) || '';
     const params = e && e.parameter && e.parameter.params ? JSON.parse(e.parameter.params) : {};
     return dispatchAction_(action, params, token, null);
   } catch (err) {
     return errorResponse_(err);
   }
+}
+
+/**
+ * Actualiza la marca de tiempo de un dominio en CacheService (TTL: 21600s = 6h).
+ * Llamar esta función al final de cada operación de escritura exitosa en Sheets.
+ */
+function touchVersion(domain) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'dicorms_ver_' + domain;
+    const stamp = String(Date.now());
+    cache.put(key, stamp, 21600);
+    return stamp;
+  } catch (err) {
+    return String(Date.now());
+  }
+}
+
+/**
+ * Lee las versiones actuales de uno o varios dominios sin tocar Google Sheets.
+ * Ejemplo de llamada: ?action=getVersions&domains=inventario,compras,bom,puertas
+ */
+function handleGetVersions(e) {
+  const cache = CacheService.getScriptCache();
+  const rawDomains = (e && e.parameter && e.parameter.domains)
+    ? e.parameter.domains
+    : 'inventario,compras,bom,puertas';
+
+  const domains = rawDomains
+    .split(',')
+    .map(function(d) { return d.trim(); })
+    .filter(Boolean);
+
+  const versions = {};
+  domains.forEach(function(domain) {
+    const val = cache.get('dicorms_ver_' + domain);
+    versions[domain] = val || touchVersion(domain);
+  });
+
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true, versions: versions, data: { versions: versions } }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getDomainForEntity_(entity) {
+  if (entity === 'agenda_puertas') return 'puertas';
+  if (entity === 'validacion_bom' || entity === 'bom_observaciones') return 'bom';
+  if (entity === 'compras' || entity === 'ordenes_compra' || entity === 'cotizaciones_cabecera' || entity === 'cotizaciones_detalle' || entity === 'solicitudes_cab' || entity === 'solicitudes_det') return 'compras';
+  return 'inventario';
 }
 
 function doPost(e) {
@@ -870,6 +1022,20 @@ function getRoutes_() {
 
     'metalesPrecios.list': function(p) { return listEntity_('metales_precios', p); },
     'metalesPrecios.upsert': handleMetalesPreciosUpsert_,
+
+    // --- NUEVAS RUTAS v4.4 (SDD-014: SOLICITUD SEMANAL, BLOQUEOS Y CIERRE CON APRENDIZAJE) ---
+    'solicitud.generar': handleSolicitudGenerar_,
+    'solicitud.list': handleSolicitudList_,
+    'solicitud.get': handleSolicitudGet_,
+    'solicitud.update': handleSolicitudUpdate_,
+    'solicitud.aprobar': handleSolicitudAprobar_,
+    'solicitud.enviar': handleSolicitudEnviar_,
+    'recepcion.registrarSolicitud': handleRecepcionRegistrarSolicitud_,
+    'control.cerrarSemana': handleControlCerrarSemana_,
+    'bom.observaciones.list': function(p) { return listEntity_('bom_observaciones', p); },
+    'bom.observaciones.create': function(p, u, reqId) { return createRow_('bom_observaciones', p, u, reqId); },
+    'tolerancia.get': handleToleranciaGet_,
+    'calidad.bloqueos': handleCalidadBloqueos_,
   };
 }
 
@@ -976,9 +1142,16 @@ function writeInputs_(sh, row, cols, def, payload) {
   Object.keys(def.inputs).forEach(function(apiKey) {
     if (payload[apiKey] === undefined) return;
     const colName = def.inputs[apiKey];
-    const colIdx = getColIdx_(cols, colName);
+    let colIdx = getColIdx_(cols, colName);
     if (!colIdx) {
-      throw appError_('SCHEMA_MISMATCH', 'Columna no encontrada en ' + def.sheet + ': ' + colName);
+      if (apiKey === 'platina' || apiKey === 'uid' || apiKey === 'updated_at') {
+        colIdx = sh.getLastColumn() + 1;
+        sh.getRange(def.headerRow, colIdx).setValue(colName);
+        cols[colName] = colIdx;
+        cols[colName.toLowerCase()] = colIdx;
+      } else {
+        throw appError_('SCHEMA_MISMATCH', 'Columna no encontrada en ' + def.sheet + ': ' + colName);
+      }
     }
     const coerced = coerceValue_(payload[apiKey], def.types && def.types[apiKey]);
     sh.getRange(row, colIdx).setValue(coerced);
@@ -1032,6 +1205,7 @@ function createRow_(entity, payload, user, requestId) {
     };
 
     logAudit_(user, 'CREATE', entity, String(out[def.pk] || row), null, out);
+    touchVersion(getDomainForEntity_(entity));
     if (requestId) rememberRequest_(requestId, response);
     return response;
   } finally {
@@ -1070,6 +1244,7 @@ function updateByPk_(entity, pkValue, changes, user, requestId) {
     const after = readRow_(sh, targetRow, cols, def);
 
     logAudit_(user, 'UPDATE', entity, String(pkValue), before, after);
+    touchVersion(getDomainForEntity_(entity));
     return {
       row: after,
       affected: getAffectedCatalogo_(after.sku || after.sku_catalogo),
@@ -1096,6 +1271,7 @@ function updateRowByIndex_(entity, rowNumber, changes, user, requestId) {
     const after = readRow_(sh, rowNumber, cols, def);
 
     logAudit_(user, 'UPDATE_ROW', entity, 'R' + rowNumber, before, after);
+    touchVersion(getDomainForEntity_(entity));
     return {
       row: after,
       affected: getAffectedCatalogo_(after.sku || before.sku),
@@ -1123,6 +1299,7 @@ function clearRowByIndex_(entity, rowNumber, user, requestId) {
     });
     SpreadsheetApp.flush();
     logAudit_(user, 'CLEAR_ROW', entity, 'R' + rowNumber, before, null);
+    touchVersion(getDomainForEntity_(entity));
     return { clearedRow: rowNumber, affected: getAffectedCatalogo_(before.sku) };
   } finally {
     lock.releaseLock();
@@ -1477,6 +1654,17 @@ function createMovimiento_(payload, user, requestId) {
     const taller = String(payload.taller_destino || '').trim();
     if (!taller || taller.toLowerCase() === 'sin asignar') {
       throw appError_('VALIDATION', 'Toda Salida de insumos requiere indicar el Taller / destino válido.');
+    }
+    // SDD-014 G-07 (optimizado): exigir puerta_sku en salidas a taller de materiales por puerta (MET/HER/VID)
+    const skuUpper = String(payload.sku || '').trim().toUpperCase();
+    const esMaterialPuerta = /^(MET|HER|VID)-/.test(skuUpper);
+    const puertaRef = String(payload.puerta_sku || payload.ref_id || '').trim();
+    if (tipoCanonico === 'Salida (Taller)' && esMaterialPuerta && !puertaRef && !payload.omitir_puerta_admin) {
+      throw appError_('VALIDATION', 'G-07: Toda salida a taller de metales, herrajes o vidrio (' + skuUpper + ') requiere vincular puerta_sku para medir consumo real por puerta.');
+    }
+    if (puertaRef && !payload.ref_tipo) {
+      payload.ref_tipo = 'PUERTA';
+      payload.ref_id = puertaRef;
     }
   }
 
@@ -2658,8 +2846,9 @@ function setupV4() {
     Logger.log('¡Todas las 17 hojas maestras de DECORM_GROUP_v4 existen!');
   }
   const createdV43 = setupV43Sheets_();
+  const createdV44 = setupV44Sheets_();
   fcSetup_();
-  return { ok: true, version: '4.3.0.0', missing_sheets: missing, created_v43_sheets: createdV43 };
+  return { ok: true, version: '4.4.0.0', missing_sheets: missing, created_v43_sheets: createdV43, created_v44_sheets: createdV44 };
 }
 
 /* ========================================================================== *
@@ -4564,3 +4753,582 @@ function fcSetup_(user) {
 }
 
 function P_DEFAULT_ALPHA_() { return 0.2; }
+
+/* ========================================================================== *
+ * SECCIÓN 5.3: MOTOR SDD-014 (SOLICITUD SEMANAL, EMPAQUETADO, BLOQUEOS,
+ *              CIERRE SEMANAL AUTOMÁTICO Y APRENDIZAJE DE BOM/TOLERANCIA)
+ * ========================================================================== */
+
+const SDD014_DEFAULTS = {
+  TOL_PISO_FICHA: 0,
+  TOL_PISO_VIDRIO: 0.05,
+  TOL_PISO_METAL: 0.25,
+  TOL_PISO_CONSUMIBLE: 0.25,
+  TOL_INICIAL_METAL: 0.50,
+  TOL_INICIAL_CONSUMIBLE: 0.40,
+  MIN_SEMANAS_BANDA: 4,
+  MIN_OBS_APRENDER: 3,
+  UMBRAL_APROBACION: 0.15,
+  BLOQUEO_DIF_CONTEO: 0.20,
+  RONDA1_PCT: 0.70,
+  COLCHON_MAX_DIAS: 7,
+  COLCHON_MIN_DIAS: 0,
+  DESPERDICIO_BARRA_PCT: 0.05,
+  LARGO_BARRA_DEFAULT_M: 6.0,
+  RETAZO_MIN_M: 0.30,
+};
+
+function sddParam_(P, key) {
+  if (P && P[key] !== undefined && P[key] !== '') return Number(P[key]);
+  return SDD014_DEFAULTS[key];
+}
+
+function empaquetarBarras_(piezasMetros, largoBarraM, retazoMinM, desperdicioPct) {
+  const largo = Number(largoBarraM || SDD014_DEFAULTS.LARGO_BARRA_DEFAULT_M);
+  const retMin = Number(retazoMinM !== undefined ? retazoMinM : SDD014_DEFAULTS.RETAZO_MIN_M);
+  const desp = Number(desperdicioPct !== undefined ? desperdicioPct : SDD014_DEFAULTS.DESPERDICIO_BARRA_PCT);
+
+  const ord = (piezasMetros || [])
+    .map(function(x) { return Number(x); })
+    .filter(function(x) { return x > 0 && x <= largo; })
+    .sort(function(a, b) { return b - a; });
+
+  const barras = [];
+  for (let i = 0; i < ord.length; i++) {
+    const p = ord[i];
+    let target = null;
+    for (let b = 0; b < barras.length; b++) {
+      if (barras[b].resto >= p - 1e-9) {
+        target = barras[b];
+        break;
+      }
+    }
+    if (!target) {
+      target = { resto: largo };
+      barras.push(target);
+    }
+    target.resto = Number((target.resto - p).toFixed(4));
+  }
+
+  const barrasBase = barras.length;
+  const barrasConDesp = barrasBase > 0 ? Math.ceil(barrasBase * (1 + desp) - 1e-9) : 0;
+  const retazosAprovechables = barras.map(function(b) { return b.resto; }).filter(function(r) { return r >= retMin; });
+
+  return {
+    barras_base: barrasBase,
+    barras_pedir: barrasConDesp,
+    retazos_m: retazosAprovechables,
+    total_metros: Number(ord.reduce(function(a, b) { return a + b; }, 0).toFixed(2)),
+  };
+}
+
+function sddStats_(arr) {
+  const nums = (arr || []).map(Number).filter(function(n) { return !isNaN(n); });
+  const n = nums.length;
+  if (!n) return { n: 0, media: 0, sd: 0 };
+  const media = nums.reduce(function(a, b) { return a + b; }, 0) / n;
+  if (n < 2) return { n: n, media: media, sd: 0 };
+  const variance = nums.reduce(function(acc, v) { return acc + Math.pow(v - media, 2); }, 0) / (n - 1);
+  return { n: n, media: media, sd: Math.sqrt(variance) };
+}
+
+function aprenderBomPure_(modelo, sku, obsValores, actual, P) {
+  const st = sddStats_(obsValores);
+  const f = Number((P && P.FACTOR_APRENDIZAJE) || 0.2);
+  const minObs = sddParam_(P, 'MIN_OBS_APRENDER');
+  const umbral = sddParam_(P, 'UMBRAL_APROBACION');
+  const act = Number(actual || 0);
+
+  if (/^HER-/i.test(String(sku))) {
+    return { modelo: modelo, sku: sku, actual: act, propuesta: act, n: st.n, sd: 0, confianza: 'FICHA', requiereAprobacion: false, omitido: 'Herraje controlado por ficha' };
+  }
+
+  let nueva = act;
+  if (st.n >= minObs) {
+    nueva = act > 0 ? (act * (1 - f) + st.media * f) : st.media;
+  }
+  nueva = Number(nueva.toFixed(4));
+
+  const cv = st.media > 0 ? (st.sd / st.media) : 1;
+  const confAltaObs = Number((P && P.CONF_ALTA_OBS) || 10);
+  const confMediaObs = Number((P && P.CONF_MEDIA_OBS) || 5);
+  const confianza = (st.n >= confAltaObs && cv <= 0.20) ? 'ALTA' : (st.n >= confMediaObs ? 'MEDIA' : 'BAJA');
+
+  const cambioRel = act > 0 ? Math.abs(nueva / act - 1) : (nueva > 0 ? 1 : 0);
+  return {
+    modelo: modelo,
+    sku: sku,
+    actual: act,
+    propuesta: nueva,
+    cambio_pct: Number((cambioRel * 100).toFixed(1)),
+    n: st.n,
+    sd: Number(st.sd.toFixed(4)),
+    confianza: confianza,
+    requiereAprobacion: cambioRel > umbral,
+  };
+}
+
+function calcularToleranciaPure_(sku, cubeta, errorPcts, colchonActual, faltantesRecientes, sobrantes30Consec, P) {
+  const st = sddStats_(errorPcts);
+  const minSem = sddParam_(P, 'MIN_SEMANAS_BANDA');
+  const z = Number((P && P.Z_SERVICIO) || 1.65);
+
+  const skuU = String(sku || '').toUpperCase();
+  let piso = sddParam_(P, 'TOL_PISO_CONSUMIBLE');
+  let inicial = sddParam_(P, 'TOL_INICIAL_CONSUMIBLE');
+  if (/^HER-/.test(skuU)) { piso = sddParam_(P, 'TOL_PISO_FICHA'); inicial = 0; }
+  else if (/^VID-/.test(skuU)) { piso = sddParam_(P, 'TOL_PISO_VIDRIO'); inicial = 0.05; }
+  else if (/^(MET-|NUEVO-001|NUEVO-003)/.test(skuU)) { piso = sddParam_(P, 'TOL_PISO_METAL'); inicial = sddParam_(P, 'TOL_INICIAL_METAL'); }
+
+  const banda = st.n < minSem ? inicial : Math.max(piso, z * st.sd);
+  let colchonProp = Number(colchonActual || 0);
+  if (cubeta !== 'A_POR_PUERTA') {
+    if (Number(faltantesRecientes || 0) >= 1) {
+      colchonProp = Math.min(colchonProp + 1, sddParam_(P, 'COLCHON_MAX_DIAS'));
+    } else if (Number(sobrantes30Consec || 0) >= 3) {
+      colchonProp = Math.max(colchonProp - 1, sddParam_(P, 'COLCHON_MIN_DIAS'));
+    }
+  }
+
+  return {
+    sku: skuU,
+    n_semanas: st.n,
+    banda_pct: Number(Math.min(banda, 1.0).toFixed(3)),
+    sesgo_pct: Number(st.media.toFixed(3)),
+    colchon_actual: Number(colchonActual || 0),
+    colchon_propuesto: colchonProp,
+    alerta_sesgo: st.n >= 3 && Math.abs(st.media) > 0.15,
+  };
+}
+
+function handleCalidadBloqueos_(params) {
+  const P = fcParams_();
+  const umbralDif = sddParam_(P, 'BLOQUEO_DIF_CONTEO');
+  const catRows = listEntity_('catalogo', { pageSize: 5000 }).rows;
+  const polRows = listEntity_('politica_sku', { pageSize: 1000 }).rows;
+  const valRows = listEntity_('validacion_bom', { pageSize: 500 }).rows;
+  const puertas = listEntity_('agenda_puertas', { pageSize: 5000 }).rows;
+
+  const catMap = {};
+  catRows.forEach(function(c) { if (c.sku) catMap[String(c.sku).toUpperCase()] = c; });
+
+  const bloqueos = [];
+
+  catRows.forEach(function(c) {
+    if (params && params.sku && String(c.sku).toUpperCase() !== String(params.sku).toUpperCase()) return;
+    const sis = Number(c.stock_actual || 0);
+    const con = c.ultimo_conteo;
+    if (con !== '' && con !== null && con !== undefined) {
+      const conNum = Number(con);
+      const denom = Math.max(Math.abs(conNum), 1);
+      const diffPct = Math.abs(sis - conNum) / denom;
+      if (diffPct > umbralDif) {
+        bloqueos.push({
+          codigo: 'G-01', severidad: 'BLOQUEO', sku: c.sku,
+          detalle: 'Diferencia stock sistema (' + sis + ') vs conteo (' + conNum + ') = ' + Math.round(diffPct * 100) + '% (> ' + Math.round(umbralDif * 100) + '%). Conciliar antes de comprar.',
+        });
+      }
+    } else if (/^MET-/.test(String(c.sku))) {
+      bloqueos.push({
+        codigo: 'G-02', severidad: 'ADVERTENCIA', sku: c.sku,
+        detalle: 'Metal sin conteo físico registrado. Contar barras en piso antes de emitir pedido.',
+      });
+    }
+  });
+
+  valRows.forEach(function(v) {
+    if (String(v.estado || '').toUpperCase() === 'PENDIENTE') {
+      bloqueos.push({
+        codigo: 'G-03', severidad: 'ADVERTENCIA', sku: v.sku, modelo: v.modelo_puerta,
+        detalle: 'Receta ' + v.validacion_id + ' (' + v.modelo_puerta + ' / ' + v.sku + ') pendiente de aprobación del maestro.',
+      });
+    }
+    if (v.sku && !catMap[String(v.sku).toUpperCase()]) {
+      bloqueos.push({
+        codigo: 'G-05', severidad: 'BLOQUEO', sku: v.sku,
+        detalle: 'SKU ' + v.sku + ' en receta no existe en Catalogo. Crearlo antes de pedir.',
+      });
+    }
+  });
+
+  puertas.forEach(function(p) {
+    const est = String(p.estado || '').toLowerCase();
+    if (!/programad|por fabricar/.test(est) || /confirmaci[oó]n/.test(est)) return;
+    if (!p.medidas || !p.cerradura) {
+      bloqueos.push({
+        codigo: 'G-04', severidad: 'BLOQUEO', puerta_sku: p.sku_puerta,
+        detalle: 'Puerta ' + p.sku_puerta + ' (' + (p.cliente || '') + ') sin medidas o cerradura definida. Excluida de la solicitud.',
+      });
+    }
+  });
+
+  polRows.forEach(function(pol) {
+    if (Number(pol.precio_unit_sin_iva || 0) <= 0) {
+      bloqueos.push({
+        codigo: 'G-09', severidad: 'ADVERTENCIA', sku: pol.sku,
+        detalle: 'SKU ' + pol.sku + ' tiene precio unitario $0 en Politica_SKU.',
+      });
+    }
+  });
+
+  return {
+    total: bloqueos.length,
+    bloqueos_criticos: bloqueos.filter(function(b) { return b.severidad === 'BLOQUEO'; }).length,
+    advertencias: bloqueos.filter(function(b) { return b.severidad === 'ADVERTENCIA'; }).length,
+    items: bloqueos,
+  };
+}
+
+function handleToleranciaGet_(params) {
+  const P = fcParams_();
+  const polRows = listEntity_('politica_sku', { pageSize: 1000 }).rows;
+  const errRows = listEntity_('control_error', { pageSize: 2000 }).rows.filter(function(r) {
+    return String(r.ajuste_regla || '').indexOf('[EJEMPLO') === -1;
+  });
+
+  const targetPols = (params && params.sku)
+    ? polRows.filter(function(r) { return String(r.sku).toUpperCase() === String(params.sku).toUpperCase(); })
+    : polRows;
+
+  const res = targetPols.map(function(pol) {
+    const skuU = String(pol.sku).toUpperCase();
+    const hist = errRows.filter(function(e) { return String(e.sku).toUpperCase() === skuU; }).slice(-8);
+    const errPcts = hist.map(function(e) { return Number(e.error_pct || 0); });
+    const faltRec = hist.slice(-2).filter(function(e) { return String(e.estado || '').toUpperCase() === 'FALTANTE'; }).length;
+    let sobrConsec = 0;
+    for (let i = hist.length - 1; i >= 0; i--) {
+      if (Number(hist[i].error_pct || 0) > 0.30) sobrConsec++; else break;
+    }
+    return calcularToleranciaPure_(skuU, pol.cubeta, errPcts, pol.dias_colchon, faltRec, sobrConsec, P);
+  });
+
+  return { total: res.length, items: res };
+}
+
+function handleSolicitudGenerar_(params, user, requestId) {
+  const semanaIso = (params && params.semana_iso) || (params && params.semana) || Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, "yyyy-'W'ww");
+  const sede = validarTallerCanonico_((params && params.sede) || 'Sonsonate');
+  const ronda = Number((params && params.ronda) || 1);
+  const P = fcParams_();
+
+  const ctx = fcBuildContext_();
+  const catMap = {}; ctx.catalog.forEach(function(c) { catMap[String(c.sku).toUpperCase()] = c; });
+  const polMap = {}; listEntity_('politica_sku', { pageSize: 1000 }).rows.forEach(function(p) { polMap[String(p.sku).toUpperCase()] = p; });
+  const bomRows = fcRead_('bom').rows;
+  const puertas = listEntity_('agenda_puertas', { pageSize: 5000 }).rows;
+
+  const puertasValidas = [];
+  const puertasExcluidas = [];
+  puertas.forEach(function(pt) {
+    const est = String(pt.estado || '').toLowerCase();
+    if (!/programad|por fabricar/.test(est) || /confirmaci[oó]n/.test(est)) return;
+    if (sede !== 'Todos' && pt.taller && normalizarTaller_(pt.taller) !== sede) return;
+    if (!pt.medidas) {
+      puertasExcluidas.push(pt.sku_puerta);
+      return;
+    }
+    puertasValidas.push(pt);
+  });
+
+  const demandaPorSku = {};
+  const puertasPorSku = {};
+  puertasValidas.forEach(function(pt) {
+    const mod = String(pt.modelo || '').trim().toUpperCase();
+    const unid = Math.max(1, Number(pt.unidades || 1));
+    const skusPropios = {};
+    bomRows.filter(function(b) { return String(b.modelo || '').trim().toUpperCase() === mod; }).forEach(function(b) {
+      const s = String(b.sku || '').toUpperCase();
+      skusPropios[s] = true;
+      const q = unid * Number(b.cantidad_por_puerta || 0);
+      if (q > 0) {
+        demandaPorSku[s] = (demandaPorSku[s] || 0) + q;
+        (puertasPorSku[s] = puertasPorSku[s] || []).push(pt.sku_puerta);
+      }
+    });
+    bomRows.filter(function(b) { return String(b.modelo || '').trim() === '*'; }).forEach(function(b) {
+      const s = String(b.sku || '').toUpperCase();
+      if (skusPropios[s]) return;
+      const q = unid * Number(b.cantidad_por_puerta || 0);
+      if (q > 0) {
+        demandaPorSku[s] = (demandaPorSku[s] || 0) + q;
+        (puertasPorSku[s] = puertasPorSku[s] || []).push(pt.sku_puerta);
+      }
+    });
+  });
+
+  const forecastAll = fcComputeAll_(ctx, false);
+  const lineasCalculadas = [];
+  const skusAgregados = {};
+
+  const tolList = handleToleranciaGet_({}).items;
+  const tolMap = {}; tolList.forEach(function(t) { tolMap[t.sku] = t; });
+
+  Object.keys(demandaPorSku).forEach(function(sku) {
+    skusAgregados[sku] = true;
+    const cat = catMap[sku] || {};
+    const pol = polMap[sku] || {};
+    const ver = cat.sku ? fcVerifiedStock_(cat, ctx.movsBySku[sku], ctx.comprasBySku[sku]) : { stock: 0 };
+    const enTrans = fcPendingReceipts_(ctx.comprasBySku[sku], Number(P.LEAD_TIME_DEFAULT || 2), P.DIAS_MODO)
+      .reduce(function(a, p) { return a + p.cantidad; }, 0);
+    const demBruta = demandaPorSku[sku];
+    const esMetal = /^MET-/.test(sku);
+    const factorRonda = (esMetal && ronda === 1) ? sddParam_(P, 'RONDA1_PCT') : 1;
+    const nn = Math.max(0, demBruta * factorRonda - ver.stock - enTrans);
+    const mult = Math.max(1, Number(pol.multiplo_compra || 1));
+    const cantPedir = nn > 0 ? Math.ceil(nn / mult) * mult : 0;
+    if (cantPedir <= 0) return;
+
+    const tol = tolMap[sku] ? tolMap[sku].banda_pct : (esMetal ? 0.50 : 0);
+    lineasCalculadas.push({
+      sku: sku,
+      descripcion: cat.descripcion || pol.descripcion || sku,
+      unidad: cat.unidad || 'unidad',
+      origen_demanda: /^HER-/.test(sku) ? 'FICHA' : 'BOM',
+      cant_calculada: fcRound_(nn, 2),
+      cant_solicitada: cantPedir,
+      rango_min: Math.max(0, Math.floor(cantPedir * (1 - tol))),
+      rango_max: Math.ceil(cantPedir * (1 + tol)),
+      tolerancia_pct: tol,
+      puertas_ref: (puertasPorSku[sku] || []).join(', '),
+      cubeta: pol.cubeta || 'A_POR_PUERTA',
+      stock_conciliado: fcRound_(ver.stock, 2),
+      en_transito: fcRound_(enTrans, 2),
+    });
+  });
+
+  forecastAll.forEach(function(fcItem) {
+    const sku = String(fcItem.sku).toUpperCase();
+    if (skusAgregados[sku] || !(fcItem.cantidad_sugerida > 0)) return;
+    const pol = polMap[sku] || {};
+    const tol = tolMap[sku] ? tolMap[sku].banda_pct : 0.40;
+    const cant = fcItem.cantidad_sugerida;
+    lineasCalculadas.push({
+      sku: sku,
+      descripcion: fcItem.descripcion || sku,
+      unidad: fcItem.unidad || 'unidad',
+      origen_demanda: 'CONSUMO',
+      cant_calculada: cant,
+      cant_solicitada: cant,
+      rango_min: Math.max(0, Math.floor(cant * (1 - tol))),
+      rango_max: Math.ceil(cant * (1 + tol)),
+      tolerancia_pct: tol,
+      puertas_ref: '',
+      cubeta: pol.cubeta || 'B_MIN_MAX',
+      stock_conciliado: fcItem.stock_fisico,
+      en_transito: fcItem.recepciones_pendientes || 0,
+    });
+  });
+
+  const bloqRes = handleCalidadBloqueos_({});
+  const confianza = bloqRes.bloqueos_criticos > 0 ? 'BAJA' : (bloqRes.advertencias > 0 ? 'MEDIA' : 'ALTA');
+
+  const yearSuffix = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yy');
+  const seq = nextCorrelative_('SOL_' + yearSuffix, 'SOL-' + yearSuffix, 3);
+  const solId = (typeof seq === 'object' && seq.formatted) ? seq.formatted : String(seq);
+  const nowStr = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+
+  const cabPayload = {
+    sol_id: solId,
+    fecha: fcToday_(),
+    semana_iso: semanaIso,
+    sede: sede,
+    estado: 'BORRADOR',
+    creada_por: (user && user.username) || 'sistema',
+    aprobada_por: '',
+    confianza: confianza,
+    bloqueos: bloqRes.bloqueos_criticos + ' críticos, ' + bloqRes.advertencias + ' advertencias',
+    nota: 'Puertas: ' + puertasValidas.length + ' | Excluidas: ' + puertasExcluidas.length + ' | Ronda ' + ronda,
+    uid: 'SOL-' + Utilities.getUuid().substring(0, 8),
+    updated_at: nowStr,
+  };
+  createRow_('solicitudes_cab', cabPayload, user, requestId);
+
+  lineasCalculadas.forEach(function(lin, idx) {
+    createRow_('solicitudes_det', Object.assign({}, lin, {
+      sol_id: solId,
+      linea: idx + 1,
+      cant_recibida: 0,
+      estado_linea: 'PENDIENTE',
+      uid: 'SDET-' + Utilities.getUuid().substring(0, 8),
+    }), user, requestId ? requestId + '_s' + idx : null);
+  });
+
+  return {
+    ok: true,
+    sol_id: solId,
+    confianza: confianza,
+    puertas_incluidas: puertasValidas.length,
+    puertas_excluidas: puertasExcluidas,
+    lineas_creadas: lineasCalculadas.length,
+    bloqueos: bloqRes,
+    lineas: lineasCalculadas,
+  };
+}
+
+function handleSolicitudList_(params) {
+  const cabs = listEntity_('solicitudes_cab', params || { pageSize: 200 }).rows;
+  const dets = listEntity_('solicitudes_det', { pageSize: 5000 }).rows;
+  const rows = cabs.map(function(c) {
+    const ls = dets.filter(function(d) { return d.sol_id === c.sol_id; });
+    return Object.assign({}, c, { total_lineas: ls.length, lineas: ls });
+  });
+  return { total: rows.length, rows: rows };
+}
+
+function handleSolicitudGet_(params) {
+  if (!params || !params.sol_id) throw appError_('VALIDATION', 'Debe indicar sol_id.');
+  const cab = getByPk_('solicitudes_cab', params.sol_id);
+  const dets = listEntity_('solicitudes_det', { filters: { sol_id: { eq: params.sol_id } }, pageSize: 500 }).rows;
+  return Object.assign({}, cab, { lineas: dets });
+}
+
+function handleSolicitudUpdate_(params, user, requestId) {
+  if (!params || !params.sol_id) throw appError_('VALIDATION', 'Debe indicar sol_id.');
+  const changes = Object.assign({}, params.changes || {}, {
+    updated_at: Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
+  });
+  return updateByPk_('solicitudes_cab', params.sol_id, changes, user, requestId);
+}
+
+function handleSolicitudAprobar_(params, user, requestId) {
+  if (!params || !params.sol_id) throw appError_('VALIDATION', 'Debe indicar sol_id para aprobar.');
+  return handleSolicitudUpdate_({
+    sol_id: params.sol_id,
+    changes: { estado: 'APROBADA', aprobada_por: (user && user.username) || 'admin' },
+  }, user, requestId);
+}
+
+function handleSolicitudEnviar_(params, user, requestId) {
+  if (!params || !params.sol_id) throw appError_('VALIDATION', 'Debe indicar sol_id para enviar.');
+  return handleSolicitudUpdate_({
+    sol_id: params.sol_id,
+    changes: { estado: 'ENVIADA' },
+  }, user, requestId);
+}
+
+function handleRecepcionRegistrarSolicitud_(params, user, requestId) {
+  if (!params || !params.sol_id || !Array.isArray(params.lineas) || !params.lineas.length) {
+    throw appError_('VALIDATION', 'Requiere sol_id y lineas[] con { sku, cant_recibida }.');
+  }
+  const sol = handleSolicitudGet_({ sol_id: params.sol_id });
+  const results = [];
+
+  params.lineas.forEach(function(lin, idx) {
+    const qRec = Number(lin.cant_recibida || 0);
+    if (qRec <= 0) return;
+    const detMatch = (sol.lineas || []).find(function(d) {
+      return String(d.sku).toUpperCase() === String(lin.sku).toUpperCase();
+    });
+    const recRes = handleRecepcionesCreate_({
+      oc_id: params.sol_id,
+      sku: lin.sku,
+      cant_recibida: qRec,
+      taller: sol.sede || 'Bodega',
+      precio_neto_unit: lin.precio_neto_unit || 0,
+      observaciones: 'Recepción contra solicitud ' + params.sol_id,
+    }, user, requestId ? requestId + '_r' + idx : null);
+
+    if (detMatch) {
+      const nuevaRec = Number(detMatch.cant_recibida || 0) + qRec;
+      const estadoLin = nuevaRec >= Number(detMatch.cant_solicitada || 0) ? 'COMPLETA' : 'PARCIAL';
+      updateRowByIndex_('solicitudes_det', detMatch._rowNumber, {
+        cant_recibida: nuevaRec,
+        estado_linea: estadoLin,
+      }, user, null);
+    }
+    results.push(recRes);
+  });
+
+  const solPost = handleSolicitudGet_({ sol_id: params.sol_id });
+  const todasCompletas = solPost.lineas.length > 0 && solPost.lineas.every(function(d) { return d.estado_linea === 'COMPLETA'; });
+  handleSolicitudUpdate_({
+    sol_id: params.sol_id,
+    changes: { estado: todasCompletas ? 'CERRADA' : 'RECIBIDA PARCIAL' },
+  }, user, null);
+
+  return { ok: true, sol_id: params.sol_id, recepciones: results.length, estado: todasCompletas ? 'CERRADA' : 'RECIBIDA PARCIAL' };
+}
+
+function handleControlCerrarSemana_(params, user, requestId) {
+  const semanaIso = (params && params.semana_iso) || (params && params.semana) || Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, "yyyy-'W'ww");
+  const ctx = fcBuildContext_();
+  const polRows = listEntity_('politica_sku', { pageSize: 1000 }).rows;
+  const errExist = listEntity_('control_error', { pageSize: 2000 }).rows;
+  const existKey = {};
+  errExist.forEach(function(e) { existKey[String(e.semana) + '|' + String(e.sku).toUpperCase()] = true; });
+
+  const desde7 = fcAddDays_(ctx.hoy, -7);
+  const compras7 = ctx.compras.filter(function(c) { return String(c.fecha || '') >= desde7; });
+  const movs7 = ctx.movs.filter(function(m) { return String(m.fecha || '') >= desde7 && m.tipo.indexOf('Salida') === 0; });
+
+  const creados = [];
+  polRows.forEach(function(pol) {
+    const skuU = String(pol.sku).toUpperCase();
+    if (existKey[semanaIso + '|' + skuU]) return;
+    const compReal = compras7.filter(function(c) { return String(c.sku).toUpperCase() === skuU; })
+      .reduce(function(a, c) { return a + Number(c.cant_recibida || 0); }, 0);
+    const consReal = movs7.filter(function(m) { return String(m.sku).toUpperCase() === skuU; })
+      .reduce(function(a, m) { return a + Number(m.cantidad || 0); }, 0);
+    if (compReal === 0 && consReal === 0) return;
+
+    const cat = ctx.catalog.find(function(c) { return String(c.sku).toUpperCase() === skuU; }) || {};
+    const ver = cat.sku ? fcVerifiedStock_(cat, ctx.movsBySku[skuU], ctx.comprasBySku[skuU]) : { stock: 0 };
+    const stockIni = Math.max(0, ver.stock - compReal + consReal);
+
+    const r = handleControlErrorCreate_({
+      semana: semanaIso,
+      sku: skuU,
+      descripcion: pol.descripcion || cat.descripcion || skuU,
+      stock_inicial: fcRound_(stockIni, 2),
+      compra_sugerida: 0,
+      comprado_real: fcRound_(compReal, 2),
+      consumido_salidas: fcRound_(consReal, 2),
+      stock_min_objetivo: Number(cat.stock_minimo || 0),
+      costo_unit_sin_iva: Number(pol.precio_unit_sin_iva || cat.costo_valoracion || 0),
+      ajuste_regla: 'Cierre automático ' + semanaIso,
+    }, user, null);
+    creados.push(r.row);
+  });
+
+  const fbRes = fcRunWeeklyFeedback_(ctx);
+  const tolPropuestas = handleToleranciaGet_({}).items.filter(function(t) {
+    return t.colchon_propuesto !== t.colchon_actual || t.alerta_sesgo;
+  });
+
+  return {
+    ok: true,
+    semana_iso: semanaIso,
+    control_error_creados: creados.length,
+    forecast_feedback: fbRes,
+    propuestas_tolerancia: tolPropuestas,
+  };
+}
+
+function setupV44Sheets_() {
+  const ss = getSpreadsheet_();
+  const defs = [
+    {
+      name: 'Solicitudes_Cab',
+      headers: ['sol_id', 'fecha', 'semana_iso', 'sede', 'estado', 'creada_por', 'aprobada_por', 'confianza', 'bloqueos', 'nota', 'uid', 'updated_at'],
+    },
+    {
+      name: 'Solicitudes_Det',
+      headers: ['sol_id', 'linea', 'sku', 'descripcion', 'unidad', 'origen_demanda', 'cant_calculada', 'cant_solicitada', 'rango_min', 'rango_max', 'tolerancia_pct', 'puertas_ref', 'cubeta', 'stock_conciliado', 'en_transito', 'cant_recibida', 'estado_linea', 'uid'],
+    },
+    {
+      name: 'BOM_Observaciones',
+      headers: ['obs_id', 'modelo', 'sku', 'puerta_sku', 'cantidad_real', 'm2', 'fecha', 'valida', 'motivo_descarte'],
+    },
+  ];
+  const created = [];
+  defs.forEach(function(d) {
+    if (!ss.getSheetByName(d.name)) {
+      const sh = ss.insertSheet(d.name);
+      sh.getRange(1, 1, 1, d.headers.length).setValues([d.headers]);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, d.headers.length).setFontWeight('bold');
+      created.push(d.name);
+    }
+  });
+  return created;
+}

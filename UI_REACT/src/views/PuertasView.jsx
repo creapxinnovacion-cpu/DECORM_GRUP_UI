@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   DoorOpen,
   Plus,
@@ -26,8 +26,10 @@ import {
   Archive,
   RotateCcw,
   CheckCircle2,
+  Radio,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, getVersions } from '../services/api';
+import { useSmartPolling } from '../hooks/useSmartPolling';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { TALLERES } from '../config/constants';
@@ -88,6 +90,7 @@ export function PuertasView() {
     vidrio: 'Nevado',
     cerradura: 'WADFOW manillón',
     haladera: 'Cuadrada cromada plata',
+    platina: 'Sin platina',
     chambrana: 'No',
     notas_tecnicas: '',
     taller: 'Santa Ana',
@@ -101,7 +104,7 @@ export function PuertasView() {
   // Actualización rápida de estado en tarjeta
   const [updatingSku, setUpdatingSku] = useState(null);
 
-  const fetchPuertas = async () => {
+  const fetchPuertas = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.getPuertas({ pageSize: 150 });
@@ -111,11 +114,27 @@ export function PuertasView() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Sincronización en tiempo real entre talleres vía Smart Polling (CacheService de GAS)
+  const handleDomainChange = useCallback((changedDomains) => {
+    if (changedDomains.includes('puertas')) {
+      showToast('🔄 Cambios detectados en taller. Sincronizando agenda...');
+      fetchPuertas();
+    }
+  }, [fetchPuertas]);
+
+  const { isSyncing: isPollingSyncing } = useSmartPolling({
+    domains: ['puertas'],
+    fetchVersions: getVersions,
+    onDomainChange: handleDomainChange,
+    intervalMs: 25000,
+    enabled: true,
+  });
 
   useEffect(() => {
     fetchPuertas();
-  }, []);
+  }, [fetchPuertas]);
 
   // Persistir SKUs archivados del sprint en localStorage
   useEffect(() => {
@@ -253,6 +272,7 @@ export function PuertasView() {
       vidrio: p.vidrio || 'No',
       cerradura: p.cerradura || '',
       haladera: p.haladera || '',
+      platina: p.platina || 'Sin platina',
       chambrana: p.chambrana || 'No',
       notas_tecnicas: p.notas_tecnicas || '',
     });
@@ -439,13 +459,23 @@ export function PuertasView() {
           <h3 className="text-xs sm:text-sm font-bold text-slate-100 truncate" title={p.cliente}>
             {p.cliente || 'Cliente no especificado'}
           </h3>
-          <div className="flex items-center gap-1.5 mt-0.5">
+          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
             <span className="text-[11px] font-semibold text-slate-300">
               {p.modelo || 'Modelo estándar'}
             </span>
             <span className="text-[9px] px-1 py-0.2 rounded bg-slate-800 text-slate-400 font-mono">
               {p.posicion || 'Principal'}
             </span>
+            {p.vidrio && p.vidrio !== 'No' && (
+              <span className="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/10 text-sky-300 border border-sky-500/20 font-semibold" title={`Vidrio: ${p.vidrio}`}>
+                Vidrio: {p.vidrio}
+              </span>
+            )}
+            {p.platina && p.platina !== 'Sin platina' && p.platina !== 'No' && (
+              <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 font-semibold" title={`Platina: ${p.platina}`}>
+                Platina: {p.platina}
+              </span>
+            )}
           </div>
 
           {/* Datos Resumidos */}
@@ -488,6 +518,10 @@ export function PuertasView() {
                   <span className="font-semibold text-slate-200">{p.vidrio || 'No'}</span>
                 </div>
                 <div>
+                  <span className="text-slate-500 block">Platina:</span>
+                  <span className="font-semibold text-amber-300">{p.platina || 'Sin platina'}</span>
+                </div>
+                <div>
                   <span className="text-slate-500 block">Chambrana:</span>
                   <span className="font-semibold text-slate-200">{p.chambrana || 'No'}</span>
                 </div>
@@ -495,7 +529,7 @@ export function PuertasView() {
                   <span className="text-slate-500 block">Cerradura:</span>
                   <span className="font-semibold text-slate-200">{p.cerradura || 'Sin detalle'}</span>
                 </div>
-                <div>
+                <div className="col-span-2">
                   <span className="text-slate-500 block">Haladera:</span>
                   <span className="font-semibold text-slate-200">{p.haladera || 'Sin detalle'}</span>
                 </div>
@@ -638,6 +672,15 @@ export function PuertasView() {
                 <span>Completar Entregas ({deliveredActiveCount})</span>
               </button>
             )}
+
+            {/* Indicador de Smart Polling (CacheService GAS) */}
+            <div
+              className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-[11px] text-slate-300 font-mono"
+              title="Sincronización en tiempo real entre talleres vía CacheService"
+            >
+              <span className={`w-2 h-2 rounded-full ${isPollingSyncing ? 'bg-amber-400 animate-ping' : 'bg-emerald-400'}`} />
+              <span className="hidden sm:inline">{isPollingSyncing ? 'Sincronizando...' : 'En vivo (Talleres)'}</span>
+            </div>
 
             <button
               onClick={() => setShowModal(true)}
@@ -968,12 +1011,34 @@ export function PuertasView() {
             </div>
           </div>
 
+          {/* Datalists de Vidrio y Platina */}
+          <datalist id="vidrio-options">
+            <option value="Nevado" />
+            <option value="Oscuro normal" />
+            <option value="Claro 5mm" />
+            <option value="Espejo" />
+            <option value="Reflejante" />
+            <option value="Bronce" />
+            <option value="No" />
+            <option value="Por confirmar" />
+          </datalist>
+
+          <datalist id="platina-options">
+            <option value="Sin platina" />
+            <option value='Platina 1" x 1/8"' />
+            <option value='Platina 1 1/2" x 1/8"' />
+            <option value='Platina 2" x 1/8"' />
+            <option value="Platina decorativa" />
+            <option value="Platina reforzada" />
+            <option value="Por confirmar" />
+          </datalist>
+
           <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
             <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide block">
               Especificaciones de Herrería, Vidrio y Cerrajería
             </span>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Color / Acabado</label>
                 <input
@@ -989,6 +1054,7 @@ export function PuertasView() {
                 <label className="block text-[11px] text-slate-400 mb-1">Vidrio</label>
                 <input
                   type="text"
+                  list="vidrio-options"
                   placeholder="Ej: Nevado, Oscuro"
                   value={formData.vidrio}
                   onChange={(e) => setFormData({ ...formData, vidrio: e.target.value })}
@@ -996,6 +1062,19 @@ export function PuertasView() {
                 />
               </div>
 
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Chambrana</label>
+                <input
+                  type="text"
+                  placeholder="Ej: 17 cm, No"
+                  value={formData.chambrana}
+                  onChange={(e) => setFormData({ ...formData, chambrana: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Cerradura</label>
                 <input
@@ -1017,20 +1096,21 @@ export function PuertasView() {
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs"
                 />
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Chambrana</label>
+                <label className="block text-[11px] text-slate-400 mb-1">Platina</label>
                 <input
                   type="text"
-                  placeholder="Ej: 17 cm, No"
-                  value={formData.chambrana}
-                  onChange={(e) => setFormData({ ...formData, chambrana: e.target.value })}
+                  list="platina-options"
+                  placeholder='Ej: Platina 1" x 1/8", Sin platina'
+                  value={formData.platina}
+                  onChange={(e) => setFormData({ ...formData, platina: e.target.value })}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs"
                 />
               </div>
+            </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Unidades</label>
                 <input
@@ -1175,6 +1255,8 @@ export function PuertasView() {
                 <label className="block text-[11px] text-slate-400 mb-1">Vidrio</label>
                 <input
                   type="text"
+                  list="vidrio-options"
+                  placeholder="Ej: Nevado, Oscuro"
                   value={editFormData.vidrio || ''}
                   onChange={(e) => setEditFormData({ ...editFormData, vidrio: e.target.value })}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs"
@@ -1192,7 +1274,7 @@ export function PuertasView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Cerradura</label>
                 <input
@@ -1209,6 +1291,18 @@ export function PuertasView() {
                   type="text"
                   value={editFormData.haladera || ''}
                   onChange={(e) => setEditFormData({ ...editFormData, haladera: e.target.value })}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Platina</label>
+                <input
+                  type="text"
+                  list="platina-options"
+                  placeholder='Ej: Platina 1" x 1/8", Sin platina'
+                  value={editFormData.platina || ''}
+                  onChange={(e) => setEditFormData({ ...editFormData, platina: e.target.value })}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs"
                 />
               </div>

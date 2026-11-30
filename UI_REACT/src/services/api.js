@@ -230,8 +230,32 @@ async function computeLocalForecast(params = {}) {
   }
 }
 
+/**
+ * Consulta de lectura ultrarrápida a CacheService (sin abrir Google Sheets).
+ * Mantiene sincronizados Santa Ana, Sonsonate, Taller Central y Bodega.
+ * @param {string[]} domains - Dominios a chequear, ej: ['inventario', 'compras', 'bom', 'puertas']
+ */
+export async function getVersions(domains = ['inventario', 'compras', 'bom', 'puertas']) {
+  try {
+    const domainList = Array.isArray(domains) ? domains : [domains];
+    const url = `${API_BASE_URL}?action=getVersions&domains=${encodeURIComponent(domainList.join(','))}`;
+    const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+    const data = await res.json();
+    if (!data.ok) {
+      throw new Error(data.error || 'No se pudieron obtener las versiones');
+    }
+    return data.versions || (data.data && data.data.versions) || {};
+  } catch (err) {
+    console.warn('[getVersions] Error al consultar versiones en CacheService:', err);
+    return {};
+  }
+}
+
 // Typed API convenience methods
 export const api = {
+  // Versiones ultrarrápidas y Smart Polling
+  getVersions,
+
   // Health & Config
   getHealth: () => apiRequest('health'),
   getConfig: () => apiRequest('config.get'),

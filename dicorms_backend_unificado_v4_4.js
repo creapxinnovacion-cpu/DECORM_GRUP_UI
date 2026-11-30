@@ -377,8 +377,11 @@ const SCHEMA = {
       cerradura: 'Cerradura',
       haladera: 'Haladera',
       chambrana: 'Chambrana',
+      platina: 'Platina',
       notas_tecnicas: 'Notas Técnicas',
       taller: 'Taller',
+      uid: 'uid',
+      updated_at: 'updated_at',
     },
     computed: {},
     types: {
@@ -799,12 +802,64 @@ function doGet(e) {
         },
       });
     }
+    if (action === 'getVersions') {
+      return handleGetVersions(e);
+    }
     const token = (e && e.parameter && e.parameter.token) || '';
     const params = e && e.parameter && e.parameter.params ? JSON.parse(e.parameter.params) : {};
     return dispatchAction_(action, params, token, null);
   } catch (err) {
     return errorResponse_(err);
   }
+}
+
+/**
+ * Actualiza la marca de tiempo de un dominio en CacheService (TTL: 21600s = 6h).
+ * Llamar esta función al final de cada operación de escritura exitosa en Sheets.
+ */
+function touchVersion(domain) {
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'dicorms_ver_' + domain;
+    const stamp = String(Date.now());
+    cache.put(key, stamp, 21600);
+    return stamp;
+  } catch (err) {
+    return String(Date.now());
+  }
+}
+
+/**
+ * Lee las versiones actuales de uno o varios dominios sin tocar Google Sheets.
+ * Ejemplo de llamada: ?action=getVersions&domains=inventario,compras,bom,puertas
+ */
+function handleGetVersions(e) {
+  const cache = CacheService.getScriptCache();
+  const rawDomains = (e && e.parameter && e.parameter.domains)
+    ? e.parameter.domains
+    : 'inventario,compras,bom,puertas';
+
+  const domains = rawDomains
+    .split(',')
+    .map(function(d) { return d.trim(); })
+    .filter(Boolean);
+
+  const versions = {};
+  domains.forEach(function(domain) {
+    const val = cache.get('dicorms_ver_' + domain);
+    versions[domain] = val || touchVersion(domain);
+  });
+
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true, versions: versions, data: { versions: versions } }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getDomainForEntity_(entity) {
+  if (entity === 'agenda_puertas') return 'puertas';
+  if (entity === 'validacion_bom' || entity === 'bom_observaciones') return 'bom';
+  if (entity === 'compras' || entity === 'ordenes_compra' || entity === 'cotizaciones_cabecera' || entity === 'cotizaciones_detalle' || entity === 'solicitudes_cab' || entity === 'solicitudes_det') return 'compras';
+  return 'inventario';
 }
 
 function doPost(e) {
@@ -1087,9 +1142,16 @@ function writeInputs_(sh, row, cols, def, payload) {
   Object.keys(def.inputs).forEach(function(apiKey) {
     if (payload[apiKey] === undefined) return;
     const colName = def.inputs[apiKey];
-    const colIdx = getColIdx_(cols, colName);
+    let colIdx = getColIdx_(cols, colName);
     if (!colIdx) {
-      throw appError_('SCHEMA_MISMATCH', 'Columna no encontrada en ' + def.sheet + ': ' + colName);
+      if (apiKey === 'platina' || apiKey === 'uid' || apiKey === 'updated_at') {
+        colIdx = sh.getLastColumn() + 1;
+        sh.getRange(def.headerRow, colIdx).setValue(colName);
+        cols[colName] = colIdx;
+        cols[colName.toLowerCase()] = colIdx;
+      } else {
+        throw appError_('SCHEMA_MISMATCH', 'Columna no encontrada en ' + def.sheet + ': ' + colName);
+      }
     }
     const coerced = coerceValue_(payload[apiKey], def.types && def.types[apiKey]);
     sh.getRange(row, colIdx).setValue(coerced);
@@ -1143,6 +1205,7 @@ function createRow_(entity, payload, user, requestId) {
     };
 
     logAudit_(user, 'CREATE', entity, String(out[def.pk] || row), null, out);
+    touchVersion(getDomainForEntity_(entity));
     if (requestId) rememberRequest_(requestId, response);
     return response;
   } finally {
@@ -1181,6 +1244,7 @@ function updateByPk_(entity, pkValue, changes, user, requestId) {
     const after = readRow_(sh, targetRow, cols, def);
 
     logAudit_(user, 'UPDATE', entity, String(pkValue), before, after);
+    touchVersion(getDomainForEntity_(entity));
     return {
       row: after,
       affected: getAffectedCatalogo_(after.sku || after.sku_catalogo),
@@ -1207,6 +1271,7 @@ function updateRowByIndex_(entity, rowNumber, changes, user, requestId) {
     const after = readRow_(sh, rowNumber, cols, def);
 
     logAudit_(user, 'UPDATE_ROW', entity, 'R' + rowNumber, before, after);
+    touchVersion(getDomainForEntity_(entity));
     return {
       row: after,
       affected: getAffectedCatalogo_(after.sku || before.sku),
@@ -1234,6 +1299,7 @@ function clearRowByIndex_(entity, rowNumber, user, requestId) {
     });
     SpreadsheetApp.flush();
     logAudit_(user, 'CLEAR_ROW', entity, 'R' + rowNumber, before, null);
+    touchVersion(getDomainForEntity_(entity));
     return { clearedRow: rowNumber, affected: getAffectedCatalogo_(before.sku) };
   } finally {
     lock.releaseLock();
