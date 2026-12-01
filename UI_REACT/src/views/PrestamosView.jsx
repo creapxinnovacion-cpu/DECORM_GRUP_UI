@@ -14,6 +14,7 @@ import {
 import { api } from '../services/api';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import SearchableSkuSelect from '../components/SearchableSkuSelect';
 
 export function PrestamosView() {
   const [loading, setLoading] = useState(true);
@@ -260,7 +261,7 @@ export function PrestamosView() {
         isOpen={showModal}
         onClose={() => setShowModal(false)}
         title="Registrar Préstamo de Equipo o Herramienta"
-        maxWidth="max-w-xl"
+        maxWidth="max-w-4xl"
       >
         <form onSubmit={handleCreatePrestamo} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -293,22 +294,17 @@ export function PrestamosView() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
-              Equipo / Herramienta (EQU-*)
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Equipo / Herramienta (EQU-* — Selector DataGrid)
             </label>
-            <select
-              required
+            <SearchableSkuSelect
+              items={equipos}
               value={formData.sku_equipo}
-              onChange={(e) => setFormData({ ...formData, sku_equipo: e.target.value })}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-amber-500 font-mono"
-            >
-              <option value="">-- Seleccionar Equipo --</option>
-              {equipos.map((item) => (
-                <option key={item.sku} value={item.sku}>
-                  {item.sku} — {item.descripcion}
-                </option>
-              ))}
-            </select>
+              onChange={(sku) => setFormData({ ...formData, sku_equipo: sku })}
+              placeholder="Buscar equipo o herramienta (ej: taladro, pulidora, EQU-001)..."
+              title="Seleccionar Equipo / Herramienta (DataGrid)"
+              required
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

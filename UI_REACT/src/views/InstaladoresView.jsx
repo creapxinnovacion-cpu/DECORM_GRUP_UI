@@ -562,7 +562,7 @@ export function InstaladoresView() {
         isOpen={showModal}
         onClose={() => setShowModal(false)}
         title="Registrar Entrega de Insumos a Instalador"
-        maxWidth="max-w-3xl"
+        maxWidth="max-w-5xl"
       >
         <form onSubmit={handleMultiSubmit} className="space-y-4 text-xs">
           {/* Cabecera del despacho */}
@@ -639,10 +639,10 @@ export function InstaladoresView() {
             </div>
           </div>
 
-          {/* Líneas dinámicas de insumos */}
+          {/* Líneas dinámicas de insumos (DataGrid Editable) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-slate-400 font-bold uppercase text-[10px] px-1">
-              <span>Insumos a Despachar ({lineasEntrega.length})</span>
+              <span>Insumos a Despachar ({lineasEntrega.length}) — DataGrid Editable</span>
               <button
                 type="button"
                 onClick={() =>
@@ -651,95 +651,120 @@ export function InstaladoresView() {
                     { codigo: '', insumo: '', cantidad: 1, check: false },
                   ])
                 }
-                className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 font-bold flex items-center gap-1 cursor-pointer transition"
               >
-                <Plus className="w-3.5 h-3.5" /> Agregar otra fila
+                <Plus className="w-3.5 h-3.5" /> Agregar fila
               </button>
             </div>
 
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {lineasEntrega.map((linea, index) => (
-                <div
-                  key={index}
-                  className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 transition"
-                >
-                  {/* Selector SKU */}
-                  <div className="col-span-4">
-                    <select
-                      value={linea.codigo}
-                      onChange={(e) => {
-                        const sku = e.target.value;
-                        const cat = catalogoItems.find((c) => c.sku === sku);
-                        const copy = [...lineasEntrega];
-                        copy[index] = {
-                          ...copy[index],
-                          codigo: sku,
-                          insumo: cat ? cat.descripcion : copy[index].insumo,
-                        };
-                        setLineasEntrega(copy);
-                      }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-amber-400 font-mono text-xs focus:outline-none focus:border-amber-500"
-                    >
-                      <option value="">-- Seleccionar SKU --</option>
-                      {catalogoItems.map((c) => (
-                        <option key={c.sku} value={c.sku}>
-                          {c.sku} — {c.descripcion.slice(0, 32)}...
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Descripción / Material */}
-                  <div className="col-span-5">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Descripción del insumo..."
-                      value={linea.insumo}
-                      onChange={(e) => {
-                        const copy = [...lineasEntrega];
-                        copy[index].insumo = e.target.value;
-                        setLineasEntrega(copy);
-                      }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-
-                  {/* Cantidad */}
-                  <div className="col-span-2">
-                    <input
-                      type="number"
-                      min="0.1"
-                      step="any"
-                      required
-                      placeholder="Cant"
-                      value={linea.cantidad}
-                      onChange={(e) => {
-                        const copy = [...lineasEntrega];
-                        copy[index].cantidad = Number(e.target.value);
-                        setLineasEntrega(copy);
-                      }}
-                      className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-mono font-bold text-amber-300 text-xs focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-
-                  {/* Eliminar Fila */}
-                  <div className="col-span-1 text-center">
-                    {lineasEntrega.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLineasEntrega(lineasEntrega.filter((_, i) => i !== index))
-                        }
-                        className="p-1 text-slate-500 hover:text-rose-400 transition cursor-pointer"
-                        title="Quitar de la lista"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div className="bg-slate-950/80 border border-slate-800 rounded-xl overflow-hidden">
+              <div className="max-h-72 overflow-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-slate-900/95 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800 sticky top-0 z-10">
+                    <tr>
+                      <th className="px-3 py-2.5 text-center w-10">#</th>
+                      <th className="px-3 py-2.5 min-w-[230px]">SKU (Catálogo DataGrid)</th>
+                      <th className="px-3 py-2.5 min-w-[240px]">Descripción / Material</th>
+                      <th className="px-3 py-2.5 text-right w-24">Stock</th>
+                      <th className="px-3 py-2.5 text-center w-24">Cantidad</th>
+                      <th className="px-3 py-2.5 text-center w-12"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {lineasEntrega.map((linea, index) => {
+                      const catMatch = catalogoItems.find((c) => c.sku === linea.codigo);
+                      const stockVal = catMatch ? Number(catMatch.stock_actual ?? 0) : null;
+                      return (
+                        <tr
+                          key={index}
+                          className="hover:bg-slate-900/50 transition-colors"
+                        >
+                          <td className="px-3 py-2 text-center font-mono text-slate-500">
+                            {index + 1}
+                          </td>
+                          <td className="px-3 py-2">
+                            <SearchableSkuSelect
+                              compact
+                              items={catalogoItems}
+                              value={linea.codigo}
+                              placeholder="Elegir SKU..."
+                              title="Seleccionar Insumo para Instalador (DataGrid)"
+                              onChange={(sku, cat) => {
+                                const copy = [...lineasEntrega];
+                                copy[index] = {
+                                  ...copy[index],
+                                  codigo: sku,
+                                  insumo: cat ? cat.descripcion : copy[index].insumo,
+                                };
+                                setLineasEntrega(copy);
+                              }}
+                            />
+                          </td>
+                          <td className="px-3 py-2">
+                            <input
+                              type="text"
+                              required
+                              placeholder="Descripción del insumo..."
+                              value={linea.insumo}
+                              onChange={(e) => {
+                                const copy = [...lineasEntrega];
+                                copy[index].insumo = e.target.value;
+                                setLineasEntrega(copy);
+                              }}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 text-xs focus:outline-none focus:border-amber-500"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-[11px] whitespace-nowrap">
+                            {stockVal !== null ? (
+                              <span
+                                className={`px-2 py-0.5 rounded border ${
+                                  stockVal > 0
+                                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                                    : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                                }`}
+                              >
+                                {stockVal} {catMatch?.unidad || ''}
+                              </span>
+                            ) : (
+                              <span className="text-slate-600">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            <input
+                              type="number"
+                              min="0.1"
+                              step="any"
+                              required
+                              placeholder="Cant"
+                              value={linea.cantidad}
+                              onChange={(e) => {
+                                const copy = [...lineasEntrega];
+                                copy[index].cantidad = Number(e.target.value);
+                                setLineasEntrega(copy);
+                              }}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-center font-mono font-bold text-amber-300 text-xs focus:outline-none focus:border-amber-500"
+                            />
+                          </td>
+                          <td className="px-2 py-2 text-center">
+                            {lineasEntrega.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLineasEntrega(lineasEntrega.filter((_, i) => i !== index))
+                                }
+                                className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition cursor-pointer"
+                                title="Quitar de la lista"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
 

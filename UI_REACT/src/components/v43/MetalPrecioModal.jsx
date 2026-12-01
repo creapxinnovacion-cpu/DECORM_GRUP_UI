@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, TrendingDown, Save, AlertCircle, Percent } from 'lucide-react';
 import { metalesPreciosApi, api } from '../../services/api';
+import SearchableSkuSelect from '../SearchableSkuSelect';
 
 export function MetalPrecioModal({ isOpen, onClose, initialData, onSaved }) {
   const [formData, setFormData] = useState({
@@ -125,8 +126,8 @@ export function MetalPrecioModal({ isOpen, onClose, initialData, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
           <div className="flex items-center gap-2">
@@ -152,35 +153,46 @@ export function MetalPrecioModal({ isOpen, onClose, initialData, onSaved }) {
           {/* SKU & Material */}
           <div className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">SKU Metal *</label>
-              <input
-                type="text"
-                list="skus-metales-list"
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                SKU Metal * (Selector DataGrid)
+              </label>
+              <SearchableSkuSelect
+                items={catalogo}
                 value={formData.sku}
-                onChange={(e) => handleSkuChange(e.target.value)}
-                placeholder="Ej. MET-001 o NUEVO-001"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 uppercase focus:border-emerald-500 focus:outline-none"
-                required
+                onChange={(sku) => handleSkuChange(sku)}
+                placeholder="Buscar perfil o metal en DataGrid (ej. tubo, platina, MET-001)..."
+                title="Seleccionar Metal / Perfil (DataGrid)"
               />
-              <datalist id="skus-metales-list">
-                {catalogo.map((c) => (
-                  <option key={c.sku} value={c.sku}>{c.descripcion}</option>
-                ))}
-              </datalist>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                Especificación del Material / Barra *
-              </label>
-              <input
-                type="text"
-                value={formData.material}
-                onChange={(e) => setFormData({ ...formData, material: e.target.value })}
-                placeholder="Ej. Tubo 4x2 Galv. 1.20 mm 6m"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
-                required
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Código SKU *
+                </label>
+                <input
+                  type="text"
+                  value={formData.sku}
+                  onChange={(e) => handleSkuChange(e.target.value)}
+                  placeholder="Ej. MET-001 o NUEVO-001"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 uppercase font-mono focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Especificación del Material / Barra *
+                </label>
+                <input
+                  type="text"
+                  value={formData.material}
+                  onChange={(e) => setFormData({ ...formData, material: e.target.value })}
+                  placeholder="Ej. Tubo 4x2 Galv. 1.20 mm 6m"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
+                  required
+                />
+              </div>
             </div>
           </div>
 

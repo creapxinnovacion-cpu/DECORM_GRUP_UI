@@ -18,6 +18,7 @@ import {
 import { api } from '../services/api';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { DataGrid } from '../components/DataGrid';
 import SearchableSkuSelect from '../components/SearchableSkuSelect';
 import { TALLERES, PROVEEDORES } from '../config/constants';
 
@@ -346,12 +347,12 @@ export function ComprasView() {
         isOpen={showModal}
         onClose={() => setShowModal(false)}
         title="Registrar Compra en Hoja Compras"
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-4xl"
       >
-        <form onSubmit={handleCreateCompra} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleCreateCompra} className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Fecha de Recepción
               </label>
               <input
@@ -359,12 +360,12 @@ export function ComprasView() {
                 required
                 value={formData.fecha}
                 onChange={(e) => setFormData({ ...formData, fecha: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Proveedor
               </label>
               <input
@@ -374,7 +375,7 @@ export function ComprasView() {
                 placeholder="Seleccionar o escribir proveedor"
                 value={formData.proveedor}
                 onChange={(e) => setFormData({ ...formData, proveedor: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
               />
               <datalist id="proveedores_list">
                 {PROVEEDORES.map((p) => (
@@ -382,29 +383,15 @@ export function ComprasView() {
                 ))}
               </datalist>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                SKU del Catálogo (Búsqueda en tiempo real)
-              </label>
-              <SearchableSkuSelect
-                items={catalogoItems}
-                value={formData.sku}
-                onChange={(sku) => setFormData({ ...formData, sku })}
-                required
-              />
-            </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Taller Destino
               </label>
               <select
                 value={formData.taller_destino}
                 onChange={(e) => setFormData({ ...formData, taller_destino: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
               >
                 {TALLERES.map((t) => (
                   <option key={t} value={t}>
@@ -413,6 +400,18 @@ export function ComprasView() {
                 ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              SKU del Catálogo (Selector DataGrid — búsqueda completa por SKU, descripción o categoría)
+            </label>
+            <SearchableSkuSelect
+              items={catalogoItems}
+              value={formData.sku}
+              onChange={(sku) => setFormData({ ...formData, sku })}
+              required
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -513,12 +512,12 @@ export function ComprasView() {
         isOpen={Boolean(editingCompra)}
         onClose={() => setEditingCompra(null)}
         title={`Editar Compra — Fila ${editingCompra?._rowNumber} (${editingCompra?.sku})`}
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-4xl"
       >
-        <form onSubmit={handleUpdateCompra} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleUpdateCompra} className="space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Fecha
               </label>
               <input
@@ -526,12 +525,12 @@ export function ComprasView() {
                 required
                 value={editFormData.fecha || ''}
                 onChange={(e) => setEditFormData({ ...editFormData, fecha: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Proveedor
               </label>
               <input
@@ -539,32 +538,18 @@ export function ComprasView() {
                 required
                 value={editFormData.proveedor || ''}
                 onChange={(e) => setEditFormData({ ...editFormData, proveedor: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                SKU (Buscador rápido)
-              </label>
-              <SearchableSkuSelect
-                items={catalogoItems}
-                value={editFormData.sku}
-                onChange={(sku) => setEditFormData({ ...editFormData, sku })}
-                required
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                 Taller Destino
               </label>
               <select
                 value={editFormData.taller_destino || 'Santa Ana'}
                 onChange={(e) => setEditFormData({ ...editFormData, taller_destino: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:outline-hidden focus:border-sky-500"
               >
                 {TALLERES.map((t) => (
                   <option key={t} value={t}>
@@ -573,6 +558,18 @@ export function ComprasView() {
                 ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              SKU del Catálogo (Selector DataGrid)
+            </label>
+            <SearchableSkuSelect
+              items={catalogoItems}
+              value={editFormData.sku}
+              onChange={(sku) => setEditFormData({ ...editFormData, sku })}
+              required
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -659,7 +656,7 @@ export function ComprasView() {
         isOpen={showDteModal}
         onClose={() => setShowDteModal(false)}
         title="Importador Inteligente de Factura Electrónica (DTE El Salvador)"
-        maxWidth="max-w-3xl"
+        maxWidth="max-w-5xl"
       >
         <div className="space-y-4">
           <p className="text-xs text-slate-400">
@@ -724,10 +721,10 @@ export function ComprasView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
+                <div className="sm:col-span-2">
                   <label className="block text-[11px] font-semibold text-slate-300 mb-1">
-                    Asignar SKU de Catálogo por Defecto (Opcional):
+                    Asignar SKU de Catálogo por Defecto (Opcional — DataGrid):
                   </label>
                   <SearchableSkuSelect
                     items={catalogoItems}
@@ -743,7 +740,7 @@ export function ComprasView() {
                   <select
                     value={dteTaller}
                     onChange={(e) => setDteTaller(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
+                    className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-slate-100"
                   >
                     {TALLERES.map((t) => (
                       <option key={t} value={t}>
@@ -753,6 +750,87 @@ export function ComprasView() {
                   </select>
                 </div>
               </div>
+
+              {Array.isArray(dteParsed.cuerpoDocumento) && dteParsed.cuerpoDocumento.length > 0 && (
+                <div className="pt-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                    Vista Previa de Ítems del DTE (DataGrid)
+                  </p>
+                  <DataGrid
+                    compact
+                    maxHeight="max-h-56"
+                    rows={dteParsed.cuerpoDocumento}
+                    rowKey={(r, i) => r.numItem || i}
+                    columns={[
+                      {
+                        key: 'numItem',
+                        label: '#',
+                        align: 'center',
+                        width: '48px',
+                        render: (r, idx) => (
+                          <span className="font-mono text-slate-500">{r.numItem || idx + 1}</span>
+                        ),
+                      },
+                      {
+                        key: 'codigo',
+                        label: 'Cód. DTE',
+                        minWidth: '90px',
+                        render: (r) => (
+                          <span className="font-mono text-amber-400 text-[11px]">
+                            {r.codigo || '—'}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'descripcion',
+                        label: 'Descripción Facturada',
+                        minWidth: '240px',
+                        render: (r) => (
+                          <span className="text-slate-100 font-medium">{r.descripcion || '—'}</span>
+                        ),
+                      },
+                      {
+                        key: 'cantidad',
+                        label: 'Cantidad',
+                        align: 'right',
+                        sortable: true,
+                        render: (r) => (
+                          <span className="font-mono font-bold text-sky-300">
+                            {Number(r.cantidad || 0)}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'precioUni',
+                        label: 'Precio Unit. $',
+                        align: 'right',
+                        sortable: true,
+                        render: (r) => (
+                          <span className="font-mono text-slate-200">
+                            ${Number(r.precioUni || 0).toFixed(2)}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'ventaGravada',
+                        label: 'Subtotal $',
+                        align: 'right',
+                        sortable: true,
+                        render: (r) => {
+                          const sub =
+                            Number(r.ventaGravada || 0) ||
+                            Number(r.cantidad || 0) * Number(r.precioUni || 0);
+                          return (
+                            <span className="font-mono font-bold text-emerald-400">
+                              ${sub.toFixed(2)}
+                            </span>
+                          );
+                        },
+                      },
+                    ]}
+                  />
+                </div>
+              )}
 
               <div className="pt-3 flex justify-end">
                 <button

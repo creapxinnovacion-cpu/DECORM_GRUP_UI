@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, ShieldCheck, AlertCircle, Save, Sparkles } from 'lucide-react';
 import { politicaApi, api } from '../../services/api';
+import SearchableSkuSelect from '../SearchableSkuSelect';
 
 export function PoliticaSkuModal({ isOpen, onClose, initialData, onSaved }) {
   const [formData, setFormData] = useState({
@@ -116,8 +117,8 @@ export function PoliticaSkuModal({ isOpen, onClose, initialData, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
           <div className="flex items-center gap-2">
@@ -141,27 +142,35 @@ export function PoliticaSkuModal({ isOpen, onClose, initialData, onSaved }) {
           )}
 
           {/* SKU & Catálogo */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                SKU *
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                SKU del Catálogo * (Selector DataGrid)
               </label>
-              <input
-                type="text"
-                list="skus-list-pol"
-                disabled={isEditing}
+              <SearchableSkuSelect
+                items={catalogo}
                 value={formData.sku}
-                onChange={(e) => handleSkuChange(e.target.value)}
-                placeholder="Ej. MET-001 o NUEVO-003"
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 uppercase focus:border-indigo-500 focus:outline-none disabled:opacity-50"
-                required
+                disabled={isEditing}
+                onChange={(sku) => handleSkuChange(sku)}
+                placeholder="Seleccionar SKU desde DataGrid..."
+                title="Seleccionar SKU para Política Cubeta A/B (DataGrid)"
               />
-              <datalist id="skus-list-pol">
-                {catalogo.map((c) => (
-                  <option key={c.sku} value={c.sku}>{c.descripcion}</option>
-                ))}
-              </datalist>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Código SKU (manual o seleccionado) *
+                </label>
+                <input
+                  type="text"
+                  disabled={isEditing}
+                  value={formData.sku}
+                  onChange={(e) => handleSkuChange(e.target.value)}
+                  placeholder="Ej. MET-001 o NUEVO-003"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 uppercase font-mono focus:border-indigo-500 focus:outline-none disabled:opacity-50"
+                  required
+                />
+              </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -175,6 +184,7 @@ export function PoliticaSkuModal({ isOpen, onClose, initialData, onSaved }) {
                 onChange={(e) => handlePrecioChange(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono focus:border-indigo-500 focus:outline-none"
               />
+            </div>
             </div>
           </div>
 

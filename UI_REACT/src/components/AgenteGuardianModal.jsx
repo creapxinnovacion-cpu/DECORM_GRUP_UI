@@ -32,9 +32,9 @@ export function AgenteGuardianModal({
   const isBloqueo = status === 'BLOQUEAR';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
       <div
-        className={`w-full max-w-lg bg-slate-900 border rounded-2xl shadow-2xl overflow-hidden transition-all transform animate-in fade-in zoom-in-95 duration-200 ${
+        className={`w-full max-w-2xl bg-slate-900 border rounded-2xl shadow-2xl overflow-hidden transition-all transform animate-in fade-in zoom-in-95 duration-200 ${
           isBloqueo ? 'border-red-500/50 shadow-red-500/10' : 'border-amber-500/50 shadow-amber-500/10'
         }`}
       >

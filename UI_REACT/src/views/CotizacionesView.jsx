@@ -45,6 +45,7 @@ import {
 } from '../config/constants';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { DataGrid } from '../components/DataGrid';
 
 export function CotizacionesView({ onNavigateCompras }) {
   const [loading, setLoading] = useState(true);
@@ -1418,41 +1419,49 @@ export function CotizacionesView({ onNavigateCompras }) {
       )}
 
       {/* ======================================================== */}
-      {/* 5. MODAL DE ADICIÓN DE ÍTEM DESDE CATÁLOGO MAESTRO      */}
+      {/* 5. MODAL DE ADICIÓN DE ÍTEM DESDE CATÁLOGO MAESTRO (DATAGRID) */}
       {/* ======================================================== */}
       {showAddItemModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-60 flex items-center justify-center p-3 sm:p-6">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl max-h-[80vh] flex flex-col shadow-2xl overflow-hidden">
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-                <Package className="w-4 h-4 text-amber-500" />
-                Agregar Ítem del Catálogo Maestro
+        <div
+          className="fixed inset-0 bg-black/80 backdrop-blur-sm z-60 flex items-center justify-center p-2 sm:p-5"
+          onClick={() => setShowAddItemModal(false)}
+        >
+          <div
+            className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-6xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between">
+              <h4 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                <Package className="w-5 h-5 text-amber-500" />
+                Agregar Ítem del Catálogo Maestro (DataGrid)
               </h4>
               <button
+                type="button"
                 onClick={() => setShowAddItemModal(false)}
-                className="p-1 rounded text-slate-400 hover:text-white"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-3 border-b border-slate-800 bg-slate-950 space-y-2">
+            <div className="p-4 border-b border-slate-800 bg-slate-950/60 space-y-3">
               <div className="relative">
                 <input
                   type="text"
                   autoFocus
-                  placeholder="Buscar por SKU, descripción o palabra clave (ej. lija, thinner, tubo)..."
+                  placeholder="Buscar por SKU, descripción completa, categoría o palabra clave (ej. tubo, lija, thinner)..."
                   value={busquedaCatalogoModal}
                   onChange={(e) => setBusquedaCatalogoModal(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-900 border border-amber-500/40 focus:border-amber-400 rounded-xl pl-10 pr-9 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none"
                 />
-                <Package className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-amber-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 {busquedaCatalogoModal && (
                   <button
+                    type="button"
                     onClick={() => setBusquedaCatalogoModal('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5 cursor-pointer"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
@@ -1490,7 +1499,7 @@ export function CotizacionesView({ onNavigateCompras }) {
               </div>
             </div>
 
-            <div className="overflow-y-auto p-3 space-y-2 flex-1 min-h-[300px]">
+            <div className="p-4 flex-1 overflow-hidden flex flex-col">
               {catalogo.length === 0 ? (
                 <div className="p-8 text-center text-slate-400 text-xs flex flex-col items-center justify-center gap-3">
                   <Package className="w-8 h-8 text-amber-500/50 animate-pulse" />
@@ -1509,98 +1518,156 @@ export function CotizacionesView({ onNavigateCompras }) {
                         setLoadingCatalogo(false);
                       }
                     }}
-                    className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition"
+                    className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition cursor-pointer"
                   >
                     {loadingCatalogo ? 'Cargando Catálogo...' : 'Recargar Catálogo Maestro'}
                   </button>
                 </div>
               ) : (() => {
                 const s = busquedaCatalogoModal.trim().toLowerCase();
-                const filtrados = catalogo
-                  .filter((c) => {
-                    const matchCat =
-                      categoriaModal === 'TODAS' ||
-                      String(c.categoria || '').toLowerCase() === categoriaModal.toLowerCase();
-                    const matchText =
-                      !s ||
-                      (c.sku || '').toLowerCase().includes(s) ||
-                      (c.descripcion || '').toLowerCase().includes(s) ||
-                      (c.categoria || '').toLowerCase().includes(s) ||
-                      (c.sku_anterior || '').toLowerCase().includes(s);
-                    return matchCat && matchText;
-                  })
-                  .slice(0, 60);
+                const filtrados = catalogo.filter((c) => {
+                  const matchCat =
+                    categoriaModal === 'TODAS' ||
+                    String(c.categoria || '').toLowerCase() === categoriaModal.toLowerCase();
+                  const matchText =
+                    !s ||
+                    (c.sku || '').toLowerCase().includes(s) ||
+                    (c.descripcion || '').toLowerCase().includes(s) ||
+                    (c.categoria || '').toLowerCase().includes(s) ||
+                    (c.sku_anterior || '').toLowerCase().includes(s);
+                  return matchCat && matchText;
+                });
 
-                if (filtrados.length === 0) {
-                  return (
-                    <div className="p-8 text-center text-slate-500 text-xs">
-                      No se encontraron artículos con el filtro actual &quot;{busquedaCatalogoModal}&quot;.
-                    </div>
-                  );
-                }
-
-                return filtrados.map((item) => {
-                  const sku = String(item.sku || '').toUpperCase();
-                  const cat = String(item.categoria || '').toLowerCase();
-                  let tipoBadge = 'INSUMO';
-                  let tipoColor = 'text-amber-400 bg-amber-500/10 border-amber-500/20';
-
-                  if (
-                    cat.includes('metal') ||
-                    cat.includes('vidrio') ||
-                    cat.includes('liviana') ||
-                    sku.startsWith('MET') ||
-                    sku.startsWith('VID') ||
-                    sku.startsWith('LIV')
-                  ) {
-                    tipoBadge = 'MATERIAL';
-                    tipoColor = 'text-sky-400 bg-sky-500/10 border-sky-500/20';
-                  } else if (
-                    cat.includes('equipo') ||
-                    cat.includes('herramienta') ||
-                    sku.startsWith('EQU')
-                  ) {
-                    tipoBadge = 'EQUIPO';
-                    tipoColor = 'text-purple-400 bg-purple-500/10 border-purple-500/20';
-                  }
-
-                  return (
-                    <div
-                      key={item.sku}
-                      className="p-2.5 rounded-xl bg-slate-950/50 hover:bg-slate-800/80 border border-slate-800 flex items-center justify-between gap-3 transition-colors cursor-pointer group"
-                      onClick={() => handleAgregarItemCatalogo(item)}
-                    >
-                      <div className="overflow-hidden">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-amber-400 text-xs">
+                return (
+                  <DataGrid
+                    rows={filtrados}
+                    rowKey={(item) => item.sku}
+                    onRowClick={(item) => handleAgregarItemCatalogo(item)}
+                    maxHeight="max-h-[55vh]"
+                    emptyMessage={`No se encontraron artículos con el filtro actual "${busquedaCatalogoModal}".`}
+                    className="flex-1"
+                    columns={[
+                      {
+                        key: 'sku',
+                        label: 'SKU',
+                        sortable: true,
+                        minWidth: '110px',
+                        render: (item) => (
+                          <span className="font-mono font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-md whitespace-nowrap">
                             {item.sku}
                           </span>
-                          <span className="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-400">
-                            {item.categoria}
+                        ),
+                      },
+                      {
+                        key: 'descripcion',
+                        label: 'Descripción Completa',
+                        sortable: true,
+                        minWidth: '280px',
+                        render: (item) => (
+                          <span className="text-slate-100 font-medium leading-snug">
+                            {item.descripcion}
                           </span>
-                          <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${tipoColor}`}>
-                            {tipoBadge}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-200 mt-0.5 truncate group-hover:text-white">
-                          {item.descripcion}
-                        </p>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="text-[11px] text-slate-400">
-                          Stock: <strong>{item.stock_actual ?? 0}</strong> {item.unidad || 'und'}
-                        </div>
-                        <button
-                          type="button"
-                          className="text-xs font-bold text-amber-400 hover:text-amber-300 mt-1"
-                        >
-                          + Seleccionar
-                        </button>
-                      </div>
-                    </div>
-                  );
-                });
+                        ),
+                      },
+                      {
+                        key: 'categoria',
+                        label: 'Categoría / Tipo',
+                        sortable: true,
+                        minWidth: '170px',
+                        render: (item) => {
+                          const sku = String(item.sku || '').toUpperCase();
+                          const cat = String(item.categoria || '').toLowerCase();
+                          let tipoBadge = 'INSUMO';
+                          let tipoColor = 'text-amber-400 bg-amber-500/10 border-amber-500/20';
+                          if (
+                            cat.includes('metal') ||
+                            cat.includes('vidrio') ||
+                            cat.includes('liviana') ||
+                            sku.startsWith('MET') ||
+                            sku.startsWith('VID') ||
+                            sku.startsWith('LIV')
+                          ) {
+                            tipoBadge = 'MATERIAL';
+                            tipoColor = 'text-sky-400 bg-sky-500/10 border-sky-500/20';
+                          } else if (
+                            cat.includes('equipo') ||
+                            cat.includes('herramienta') ||
+                            sku.startsWith('EQU')
+                          ) {
+                            tipoBadge = 'EQUIPO';
+                            tipoColor = 'text-purple-400 bg-purple-500/10 border-purple-500/20';
+                          }
+                          return (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] bg-slate-800 px-2 py-0.5 rounded text-slate-300 whitespace-nowrap">
+                                {item.categoria || 'General'}
+                              </span>
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${tipoColor}`}>
+                                {tipoBadge}
+                              </span>
+                            </div>
+                          );
+                        },
+                      },
+                      {
+                        key: 'stock_actual',
+                        label: 'Stock',
+                        sortable: true,
+                        align: 'right',
+                        minWidth: '115px',
+                        sortValue: (item) => Number(item.stock_actual ?? 0),
+                        render: (item) => {
+                          const st = Number(item.stock_actual ?? 0);
+                          return (
+                            <span
+                              className={`font-mono text-[11px] px-2 py-0.5 rounded border whitespace-nowrap ${
+                                st > 0
+                                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                                  : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                              }`}
+                            >
+                              {st} {item.unidad || 'und'}
+                            </span>
+                          );
+                        },
+                      },
+                      {
+                        key: 'precio_ref_neto',
+                        label: 'PMP / Ref. $',
+                        sortable: true,
+                        align: 'right',
+                        minWidth: '100px',
+                        sortValue: (item) => Number(item.pmp ?? item.precio_ref_neto ?? 0),
+                        render: (item) => {
+                          const p = Number(item.pmp ?? item.precio_ref_neto ?? 0);
+                          return (
+                            <span className="font-mono text-slate-300">
+                              {p > 0 ? `$${p.toFixed(2)}` : '—'}
+                            </span>
+                          );
+                        },
+                      },
+                      {
+                        key: '_agregar',
+                        label: 'Acción',
+                        align: 'center',
+                        minWidth: '115px',
+                        render: (item) => (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAgregarItemCatalogo(item);
+                            }}
+                            className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] rounded-lg transition cursor-pointer whitespace-nowrap"
+                          >
+                            + Agregar
+                          </button>
+                        ),
+                      },
+                    ]}
+                  />
+                );
               })()}
             </div>
           </div>
@@ -1612,7 +1679,7 @@ export function CotizacionesView({ onNavigateCompras }) {
       {/* ======================================================== */}
       {showItemLibreModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-60 flex items-center justify-center p-3 sm:p-6">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col">
             <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/30 flex items-center justify-center text-sky-400">

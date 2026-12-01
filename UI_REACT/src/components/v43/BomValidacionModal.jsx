@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Layers, AlertCircle, Save } from 'lucide-react';
 import { bomValidacionApi, api } from '../../services/api';
+import SearchableSkuSelect from '../SearchableSkuSelect';
 
 export function BomValidacionModal({ isOpen, onClose, initialData, onSaved }) {
   const [formData, setFormData] = useState({
@@ -130,8 +131,8 @@ export function BomValidacionModal({ isOpen, onClose, initialData, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-4xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/50">
           <div className="flex items-center gap-2">
@@ -197,26 +198,25 @@ export function BomValidacionModal({ isOpen, onClose, initialData, onSaved }) {
           </div>
 
           {/* SKU Material */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
-              SKU Material / Barra *
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-300">
+              SKU Material / Barra * (Selector DataGrid o escritura manual)
             </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                list="skus-cat-list"
-                value={formData.sku}
-                onChange={(e) => handleSkuChange(e.target.value)}
-                placeholder="Ej. MET-001 o NUEVO-001"
-                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 uppercase focus:border-amber-500 focus:outline-none"
-                required
-              />
-              <datalist id="skus-cat-list">
-                {catalogo.map((c) => (
-                  <option key={c.sku} value={c.sku}>{c.descripcion}</option>
-                ))}
-              </datalist>
-            </div>
+            <SearchableSkuSelect
+              items={catalogo}
+              value={formData.sku}
+              onChange={(sku) => handleSkuChange(sku)}
+              placeholder="Buscar material en Catálogo DataGrid (ej. MET-001, tubo, platina)..."
+              title="Seleccionar Material para Receta BOM (DataGrid)"
+            />
+            <input
+              type="text"
+              value={formData.sku}
+              onChange={(e) => handleSkuChange(e.target.value)}
+              placeholder="O escribe código manual si es nuevo (ej. NUEVO-001)"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 uppercase font-mono focus:border-amber-500 focus:outline-none"
+              required
+            />
           </div>
 
           {/* Descripción Material */}
