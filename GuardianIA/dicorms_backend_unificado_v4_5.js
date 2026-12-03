@@ -41,8 +41,8 @@
 const SCRIPT_CONFIG = {
   TIMEZONE: 'America/El_Salvador',
   IVA_DEFAULT: 0.13,
-  TOKEN_TTL_MS: 12 * 60 * 60 * 1000, // 12 horas
-  IDEMPOTENCY_TTL_SEC: 21600,        // 6 horas en CacheService
+  TOKEN_TTL_MS: 7 * 24 * 60 * 60 * 1000, // 7 días
+  IDEMPOTENCY_TTL_SEC: 21600,            // 6 horas en CacheService
   LOCK_TIMEOUT_MS: 30000,
   FACTOR_PEDIDO: 1.9,
   VERSION: '4.5.0.0',
@@ -157,6 +157,14 @@ const SCHEMA = {
       stock_minimo: 'Stock mínimo',
       ultimo_conteo: 'Último conteo físico',
       fecha_conteo: 'Fecha conteo',
+      activo: 'Activo',
+      estado_ciclo: 'Estado Ciclo',
+      sustituido_por: 'Sustituido Por',
+      motivo_baja: 'Motivo Baja',
+      fecha_baja: 'Fecha Baja',
+      baja_por: 'Baja Por',
+      unidad_compra: 'unidad_compra',
+      m_por_barra: 'm_por_barra',
     },
     computed: {
       grupo_gasto: 'Grupo de gasto',
@@ -182,6 +190,7 @@ const SCHEMA = {
       stock_minimo: 'number',
       ultimo_conteo: 'number',
       fecha_conteo: 'date',
+      fecha_baja: 'date',
     },
   },
 
@@ -755,6 +764,7 @@ const ROLE_PERMISSIONS = {
   compras: [
     'auth.me', 'config.get',
     'catalogo.list', 'catalogo.get', 'catalogo.create', 'catalogo.update', 'catalogo.nextSku', 'catalogo.kardex',
+    'catalogo.checkRefs', 'catalogo.delete', 'catalogo.inactivar', 'catalogo.descontinuar',
     'compras.list', 'compras.get', 'compras.create', 'compras.createBatch', 'compras.update', 'compras.clear', 'compras.importDte', 'compras.regularizarDte',
     'ordenes.list', 'ordenes.get', 'ordenes.create', 'ordenes.createFromCotizacion', 'ordenes.update',
     'recepciones.list', 'txn.list',
@@ -768,10 +778,11 @@ const ROLE_PERMISSIONS = {
     'recepcion.registrarSolicitud', 'control.cerrarSemana', 'bom.observaciones.list', 'bom.observaciones.create', 'tolerancia.get', 'calidad.bloqueos',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
     'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
+    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.anular', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
   ],
   bodega: [
     'auth.me', 'config.get',
-    'catalogo.list', 'catalogo.get', 'catalogo.kardex',
+    'catalogo.list', 'catalogo.get', 'catalogo.kardex', 'catalogo.checkRefs',
     'compras.list',
     'ordenes.list', 'ordenes.get',
     'recepciones.list', 'recepciones.create', 'txn.list',
@@ -786,6 +797,7 @@ const ROLE_PERMISSIONS = {
     'solicitud.list', 'solicitud.get', 'recepcion.registrarSolicitud', 'bom.observaciones.create', 'bom.observaciones.list', 'tolerancia.get',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
     'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
+    'reqmetal.list', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
   ],
   taller: [
     'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'dashboard.get',
@@ -793,14 +805,16 @@ const ROLE_PERMISSIONS = {
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
     'bom.observaciones.create', 'bom.observaciones.list',
     'agente.validar', 'agente.reglas.list', 'validarConAgente', 'getReglas',
+    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.consolidar',
   ],
   lectura: [
-    'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex',
+    'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex', 'catalogo.checkRefs',
     'compras.list', 'movimientos.list', 'prestamos.list', 'seguimiento.list',
     'equivalencias.list', 'conciliacion.get', 'dashboard.get', 'puertas.list',
     'instaladores.list',
     'politica.list', 'controlError.list', 'controlError.summary', 'bomValidacion.list', 'metalesPrecios.list',
     'solicitud.list', 'solicitud.get', 'tolerancia.get', 'calidad.bloqueos', 'bom.observaciones.list',
+    'reqmetal.list', 'reqmetal.consolidar', 'reqmetal.pedidos.list',
   ],
 };
 
@@ -1005,6 +1019,23 @@ function getRoutes_() {
     'catalogo.update': function (p, u, reqId) { return updateByPk_('catalogo', p.sku, p.changes, u, reqId); },
     'catalogo.nextSku': function (p) { return nextCorrelative_('SKU_' + (p.prefijo || 'CON'), p.prefijo || 'CON', 3); },
     'catalogo.kardex': handleCatalogoKardex_,
+    'catalogo.checkRefs': handleCatalogoCheckRefs_,
+    'catalogo.delete': handleCatalogoDelete_,
+    'catalogo.inactivar': handleCatalogoInactivar_,
+    'catalogo.descontinuar': handleCatalogoDescontinuar_,
+    'catalogo.reactivar': handleCatalogoReactivar_,
+    'catalogo.mergePreview': handleCatalogoMergePreview_,
+    'catalogo.merge': handleCatalogoMerge_,
+
+    // SDD-016: Requerimiento de Metales por Puerta (Individual y Consolidado N Puertas)
+    'reqmetal.list': handleReqMetalList_,
+    'reqmetal.upsert': handleReqMetalUpsert_,
+    'reqmetal.confirmar': handleReqMetalConfirmar_,
+    'reqmetal.anular': handleReqMetalAnular_,
+    'reqmetal.cargarBom': handleReqMetalCargarBom_,
+    'reqmetal.consolidar': handleReqMetalConsolidar_,
+    'reqmetal.exportar': handleReqMetalExportar_,
+    'reqmetal.pedidos.list': handleReqMetalPedidosList_,
 
     'compras.list': function (p) { return listEntity_('compras', p); },
     'compras.create': function (p, u, reqId) { return createCompra_(p, u, reqId); },
@@ -1107,9 +1138,44 @@ function getSpreadsheet_() {
   return SpreadsheetApp.getActiveSpreadsheet();
 }
 
+const AUTO_PROVISION_SHEETS = {
+  _TXN: ['operation_id', 'modulo', 'payload_hash', 'estado', 'usuario', 'respuesta_json', 'created_at'],
+  _LOG: ['timestamp', 'usuario', 'accion', 'entidad', 'clave', 'antes_json', 'despues_json'],
+  _SEQ: ['key', 'last_number', 'updated_at'],
+  OrdenesCompra: ['OC ID', 'Fecha Emisión', 'Cot ID', 'Proveedor', 'SKU', 'Descripción', 'Cant. Pedida', 'Cant. Recibida', 'Precio Unit. Acordado', 'Total Acordado', 'Taller Destino', 'Estado', 'Usuario', 'uid', 'updated_at'],
+  RecepcionesBodega: ['Recep ID', 'Fecha', 'OC ID', 'SKU', 'Cant. Recibida', 'Bodeguero', 'Notas', 'operation_id', 'uid'],
+  Reglas_Aprendidas: ['id_regla', 'modulo', 'tipo', 'condicion_logica', 'mensaje_alerta', 'severidad', 'estado', 'origen', 'actualizado_en'],
+  Log_Agente_Eventos: ['modulo', 'status_agente', 'titulo', 'explicacion', 'payload_json'],
+  Req_Metales: ['req_id', 'puerta_id', 'sku', 'material', 'cantidad', 'unidad', 'uso', 'confirmada', 'nota', 'estado', 'creado_por', 'creado_en', 'modificado_por', 'modificado_en', 'uid'],
+  Req_Pedidos: ['pedido_id', 'fecha', 'tipo', 'puertas_json', 'cant_puertas', 'total_lineas', 'resumen_unidades', 'lineas_sin_confirmar', 'formato', 'generado_por', 'snapshot_json', 'uid'],
+};
+
+function ensureSystemSheets_() {
+  const ss = getSpreadsheet_();
+  const created = [];
+  Object.keys(AUTO_PROVISION_SHEETS).forEach(function (name) {
+    if (!ss.getSheetByName(name)) {
+      const sh = ss.insertSheet(name);
+      const headers = AUTO_PROVISION_SHEETS[name];
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+      created.push(name);
+    }
+  });
+  return created;
+}
+
 function getSheet_(name) {
   const ss = getSpreadsheet_();
-  const sh = ss.getSheetByName(name);
+  let sh = ss.getSheetByName(name);
+  if (!sh && AUTO_PROVISION_SHEETS[name]) {
+    sh = ss.insertSheet(name);
+    const headers = AUTO_PROVISION_SHEETS[name];
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+  }
   if (!sh) {
     throw appError_('SHEET_NOT_FOUND', 'No se encontró la hoja requerida: ' + name);
   }
@@ -1447,6 +1513,8 @@ function createCatalogo_(payload, user, requestId) {
   if (existing.some(function (r) { return String(r.sku).toUpperCase() === String(payload.sku).toUpperCase(); })) {
     throw appError_('CONFLICT', 'El SKU ya existe en el Catálogo: ' + payload.sku);
   }
+  if (!payload.activo) payload.activo = 'SI';
+  if (!payload.estado_ciclo) payload.estado_ciclo = 'ACTIVO';
   return createRow_('catalogo', payload, user, requestId);
 }
 
@@ -1612,7 +1680,11 @@ function calculateDteTaxBreakdown_(precioUnitarioPagado, tipoDte, proveedor) {
 }
 
 function createCompra_(payload, user, requestId) {
-  validateSkuExists_(payload.sku);
+  const catItem = validateSkuExists_(payload.sku);
+  if (isSkuInactivoSDD015_(catItem)) {
+    const sucMsg = catItem.sustituido_por ? ' Sustituido por: ' + catItem.sustituido_por + '.' : '';
+    throw appError_('SKU_INACTIVO', 'SDD-015: No se permiten compras nuevas para el SKU ' + catItem.sku + ' (estado: ' + (catItem.estado_ciclo || 'INACTIVO') + ').' + sucMsg);
+  }
   const cantRecibida = Number(payload.cant_recibida || 0);
   if (cantRecibida <= 0) {
     throw appError_('VALIDATION', 'La cantidad recibida en Compras debe ser mayor a 0.');
@@ -1749,6 +1821,10 @@ function createMovimiento_(payload, user, requestId) {
       res.stockWarning = (res.affected && res.affected.stock_actual < 0)
         ? '⚠ El stock actual de ' + payload.sku + ' quedó en negativo (' + res.affected.stock_actual + ').'
         : null;
+      // SDD-015 §4 Caso C.5: Transición automática a ARCHIVADO si el SKU inactivo/descontinuado llegó a stock 0
+      if (res.affected && Number(res.affected.stock_actual || 0) <= 0) {
+        tryAutoArchiveSkuZeroStock_(payload.sku, user);
+      }
       return res;
     },
   };
@@ -2542,6 +2618,7 @@ function handleCotizacionesFromAlerts_(params) {
     const sku = c.sku;
     if (!sku) return;
     const catItem = catalogo.find(function (k) { return k.sku === sku; }) || {};
+    if (isSkuInactivoSDD015_(catItem)) return;
     const stockActual = Number(catItem.stock_actual ?? c.stock_actual ?? 0);
     const stockMinimo = Number(catItem.stock_minimo || 5);
     const cfg = cfgMap[sku] || {};
@@ -2905,9 +2982,11 @@ function setupV4(groqApiKey) {
   } else {
     Logger.log('¡Todas las hojas maestras de DECORM_GROUP_v4 existen!');
   }
+  const createdSys = ensureSystemSheets_();
   const createdV43 = setupV43Sheets_();
   const createdV44 = setupV44Sheets_();
   const createdSDD014 = setupSDD014Sheets_();
+  const lifecycleSetup = setupSDD015CatalogoLifecycle_();
   fcSetup_();
 
   if (groqApiKey && typeof groqApiKey === 'string' && groqApiKey.trim()) {
@@ -2921,9 +3000,11 @@ function setupV4(groqApiKey) {
     ok: true,
     version: SCRIPT_CONFIG.VERSION,
     missing_sheets: missing,
+    created_system_sheets: createdSys,
     created_v43_sheets: createdV43,
     created_v44_sheets: createdV44,
     created_sdd014_sheets: createdSDD014,
+    sdd015_lifecycle: lifecycleSetup,
   };
 }
 
@@ -4789,6 +4870,7 @@ function fcSkuInput_(ctx, cat, incluirProyeccion) {
 
 function fcIsForecastable_(cat, cfg) {
   if (/^GEN-/i.test(String(cat.sku))) return false;
+  if (isSkuInactivoSDD015_(cat)) return false;
   const modo = String((cfg && cfg.modo_consumo) || '').toUpperCase();
   if (modo === 'NINGUNO') return false;
   if (modo === 'SALIDA') return true;
@@ -5688,12 +5770,42 @@ function handleSolicitudGenerar_(params, user, requestId) {
 
   const demandaPorSku = {};
   const puertasPorSku = {};
+
+  // SDD-016 Fase 3: Leer líneas confirmadas de Req_Metales por puerta como fuente prioritaria sobre BOM
+  const reqMetalesByPuerta = {};
+  try {
+    const reqRows = readReqSheetObjects_('Req_Metales');
+    reqRows.forEach(function (rm) {
+      if (String(rm.estado || '').toUpperCase() === 'ANULADA') return;
+      if (String(rm.confirmada || '').toUpperCase() !== 'SI') return;
+      const pid = String(rm.puerta_id || '').trim();
+      const s = String(rm.sku || '').trim().toUpperCase();
+      if (!pid || !s || s === 'NUEVO') return;
+      (reqMetalesByPuerta[pid] = reqMetalesByPuerta[pid] || []).push(rm);
+    });
+  } catch (e) {}
+
   puertasValidas.forEach(function (pt) {
     const mod = String(pt.modelo || '').trim().toUpperCase();
     const unid = Math.max(1, Number(pt.unidades || 1));
     const skusPropios = {};
+
+    // 1) Prioridad: líneas confirmadas en Req_Metales para esta puerta (SDD-016 §8 Fase 3)
+    const reqConfirmados = reqMetalesByPuerta[String(pt.sku_puerta || '').trim()] || [];
+    reqConfirmados.forEach(function (rm) {
+      const s = String(rm.sku || '').trim().toUpperCase();
+      const q = Number(rm.cantidad || 0);
+      if (q > 0) {
+        skusPropios[s] = true;
+        demandaPorSku[s] = (demandaPorSku[s] || 0) + q;
+        (puertasPorSku[s] = puertasPorSku[s] || []).push(pt.sku_puerta);
+      }
+    });
+
+    // 2) Fallback: BOM_Puertas para SKUs no cubiertos explícitamente por Req_Metales
     bomRows.filter(function (b) { return String(b.modelo || '').trim().toUpperCase() === mod; }).forEach(function (b) {
       const s = String(b.sku || '').toUpperCase();
+      if (skusPropios[s]) return;
       skusPropios[s] = true;
       const q = unid * Number(b.cantidad_por_puerta || 0);
       if (q > 0) {
@@ -5722,6 +5834,7 @@ function handleSolicitudGenerar_(params, user, requestId) {
   Object.keys(demandaPorSku).forEach(function (sku) {
     skusAgregados[sku] = true;
     const cat = catMap[sku] || {};
+    if (isSkuInactivoSDD015_(cat)) return;
     const pol = polMap[sku] || {};
     const ver = cat.sku ? fcVerifiedStock_(cat, ctx.movsBySku[sku], ctx.comprasBySku[sku]) : { stock: 0 };
     const enTrans = fcPendingReceipts_(ctx.comprasBySku[sku], Number(P.LEAD_TIME_DEFAULT || 2), P.DIAS_MODO)
@@ -5989,3 +6102,1450 @@ function setupV44Sheets_() {
   return created;
 }
 
+
+
+/* ========================================================================== *
+ * SECCIÓN 13: SDD-015 — CICLO DE VIDA DE SKU (BAJA LÓGICA, SUSTITUCIÓN Y FUSIÓN)
+ * ========================================================================== */
+
+const SDD015_LIFECYCLE_HEADERS = [
+  'Activo',
+  'Estado Ciclo',
+  'Sustituido Por',
+  'Motivo Baja',
+  'Fecha Baja',
+  'Baja Por',
+];
+
+const SDD015_REF_SHEETS = [
+  // Transaccionales
+  { group: 'Transaccionales', sheet: 'Compras', headerRow: 1, skuCols: ['SKU'], mode: 'reassign' },
+  { group: 'Transaccionales', sheet: 'MOVIMIENTOSInsumosOperativo', headerRow: 1, skuCols: ['SKU'], mode: 'reassign' },
+  { group: 'Transaccionales', sheet: 'InsumosInstaladores', headerRow: 1, skuCols: ['Código SKU', 'SKU'], mode: 'reassign' },
+  { group: 'Transaccionales', sheet: 'RecepcionesBodega', headerRow: 1, skuCols: ['SKU'], mode: 'reassign' },
+  { group: 'Transaccionales', sheet: 'PrestamosEquipos', headerRow: 1, skuCols: ['SKU Equipo', 'SKU'], mode: 'reassign' },
+  // Abastecimiento
+  { group: 'Abastecimiento', sheet: 'Cotizaciones_Detalle', headerRow: 1, skuCols: ['SKU'], mode: 'reassign' },
+  { group: 'Abastecimiento', sheet: 'Solicitudes_Det', headerRow: 1, skuCols: ['sku', 'SKU'], mode: 'reassign' },
+  { group: 'Abastecimiento', sheet: 'OrdenesCompra', headerRow: 1, skuCols: ['SKU', 'sku'], mode: 'reassign' },
+  // Recetas y Políticas
+  { group: 'Recetas y Políticas', sheet: 'BOM_Puertas', headerRow: 1, skuCols: ['sku', 'SKU'], mode: 'consolidate_bom', keyCols: ['modelo', 'Modelo Puerta'] },
+  { group: 'Recetas y Políticas', sheet: 'Validacion_BOM_Maestro', headerRow: 1, skuCols: ['SKU', 'sku'], mode: 'consolidate_bom', keyCols: ['Modelo Puerta', 'modelo_puerta'] },
+  { group: 'Recetas y Políticas', sheet: 'Politica_SKU', headerRow: 1, skuCols: ['SKU', 'sku'], mode: 'dedupe_single' },
+  // Precios y Mapeo
+  { group: 'Precios y Mapeo', sheet: 'Precios_Proveedor', headerRow: 1, skuCols: ['SKU Interno', 'SKU'], mode: 'dedupe_pair', keyCols: ['Proveedor'] },
+  { group: 'Precios y Mapeo', sheet: 'Metales_Precios_Ref', headerRow: 1, skuCols: ['SKU'], mode: 'dedupe_single' },
+  { group: 'Precios y Mapeo', sheet: 'Equivalencias', headerRow: 3, skuCols: ['SKU Catálogo', 'SKU'], mode: 'reassign' },
+  // Forecast y Error
+  { group: 'Forecast y Error', sheet: 'Forecast_Config', headerRow: 1, skuCols: ['sku', 'SKU'], mode: 'dedupe_single' },
+  { group: 'Forecast y Error', sheet: 'Consumption_Observations', headerRow: 1, skuCols: ['sku', 'SKU'], mode: 'reassign' },
+  { group: 'Forecast y Error', sheet: 'Consumption_Learning', headerRow: 1, skuCols: ['sku', 'SKU'], mode: 'dedupe_single' },
+  { group: 'Forecast y Error', sheet: 'Control_Error_Compras', headerRow: 1, skuCols: ['SKU', 'sku'], mode: 'reassign' },
+];
+
+function isSkuInactivoSDD015_(cat) {
+  if (!cat) return false;
+  const activo = String(cat.activo || 'SI').trim().toUpperCase();
+  const ciclo = String(cat.estado_ciclo || 'ACTIVO').trim().toUpperCase();
+  if (activo === 'NO' || activo === 'FALSE' || activo === '0') return true;
+  return ciclo === 'INACTIVO' || ciclo === 'DESCONTINUADO' || ciclo === 'ARCHIVADO';
+}
+
+function getSkuPrefixFamily_(sku) {
+  const m = String(sku || '').trim().toUpperCase().match(/^([A-Z]+)-/);
+  return m ? m[1] : '';
+}
+
+function sdd015ColLetter_(colNum) {
+  let temp = '';
+  let n = colNum;
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    temp = String.fromCharCode(65 + rem) + temp;
+    n = Math.floor((n - 1) / 26);
+  }
+  return temp;
+}
+
+/**
+ * Inicializa las 6 columnas de ciclo de vida en la hoja Catalogo (Fila 3)
+ * y garantiza que los SKUs existentes tengan Activo='SI' y Estado Ciclo='ACTIVO'.
+ */
+function setupSDD015CatalogoLifecycle_() {
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName('Catalogo');
+  if (!sh) return { ok: false, reason: 'No existe hoja Catalogo' };
+
+  const headerRow = SCHEMA.catalogo.headerRow;
+  const firstRow = SCHEMA.catalogo.firstRow;
+  let lastCol = Math.max(1, sh.getLastColumn());
+  const headers = sh.getRange(headerRow, 1, 1, lastCol).getValues()[0].map(function (h) {
+    return String(h || '').trim();
+  });
+
+  const addedCols = [];
+  SDD015_LIFECYCLE_HEADERS.forEach(function (hName) {
+    if (headers.indexOf(hName) === -1) {
+      lastCol += 1;
+      sh.getRange(headerRow, lastCol).setValue(hName).setFontWeight('bold');
+      headers.push(hName);
+      addedCols.push(hName);
+    }
+  });
+
+  const cols = headerMap_(sh, headerRow);
+  const colSku = cols['SKU'];
+  const colActivo = cols['Activo'];
+  const colEstadoCiclo = cols['Estado Ciclo'];
+  const lastRow = sh.getLastRow();
+  let initializedRows = 0;
+
+  if (lastRow >= firstRow && colSku && colActivo && colEstadoCiclo) {
+    const numRows = lastRow - firstRow + 1;
+    const skuVals = sh.getRange(firstRow, colSku, numRows, 1).getValues();
+    const actVals = sh.getRange(firstRow, colActivo, numRows, 1).getValues();
+    const estVals = sh.getRange(firstRow, colEstadoCiclo, numRows, 1).getValues();
+    let changed = false;
+
+    for (let i = 0; i < numRows; i++) {
+      const sku = String(skuVals[i][0] || '').trim();
+      if (!sku || sku.toUpperCase().indexOf('TOTAL') === 0) continue;
+      if (!String(actVals[i][0] || '').trim()) {
+        actVals[i][0] = 'SI';
+        changed = true;
+        initializedRows += 1;
+      }
+      if (!String(estVals[i][0] || '').trim()) {
+        estVals[i][0] = String(actVals[i][0]).toUpperCase() === 'NO' ? 'INACTIVO' : 'ACTIVO';
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      sh.getRange(firstRow, colActivo, numRows, 1).setValues(actVals);
+      sh.getRange(firstRow, colEstadoCiclo, numRows, 1).setValues(estVals);
+    }
+
+    // SDD-015 §2.2: Prioridad de Estado Ciclo en ESTADO y COMPRA SUGERIDA = 0 si Activo = "NO"
+    const colEstadoCalc = cols['ESTADO'];
+    const colCompraSug = cols['COMPRA SUGERIDA'];
+    const actLetter = sdd015ColLetter_(colActivo);
+    const estCicloLetter = sdd015ColLetter_(colEstadoCiclo);
+
+    if (colEstadoCalc && addedCols.length > 0) {
+      const fVals = sh.getRange(firstRow, colEstadoCalc, numRows, 1).getFormulas();
+      for (let i = 0; i < numRows; i++) {
+        const f = String(fVals[i][0] || '').trim();
+        const rNum = firstRow + i;
+        if (f && f.indexOf(actLetter + rNum) === -1) {
+          const inner = f.charAt(0) === '=' ? f.substring(1) : f;
+          fVals[i][0] = '=IF(' + actLetter + rNum + '="NO",IF(' + estCicloLetter + rNum + '<>"",' + estCicloLetter + rNum + ',"INACTIVO"),' + inner + ')';
+        }
+      }
+      sh.getRange(firstRow, colEstadoCalc, numRows, 1).setFormulas(fVals);
+    }
+
+    if (colCompraSug && addedCols.length > 0) {
+      const cVals = sh.getRange(firstRow, colCompraSug, numRows, 1).getFormulas();
+      for (let i = 0; i < numRows; i++) {
+        const f = String(cVals[i][0] || '').trim();
+        const rNum = firstRow + i;
+        if (f && f.indexOf(actLetter + rNum) === -1) {
+          const inner = f.charAt(0) === '=' ? f.substring(1) : f;
+          cVals[i][0] = '=IF(' + actLetter + rNum + '="NO",0,' + inner + ')';
+        }
+      }
+      sh.getRange(firstRow, colCompraSug, numRows, 1).setFormulas(cVals);
+    }
+  }
+
+  return {
+    ok: true,
+    added_columns: addedCols,
+    initialized_rows: initializedRows,
+  };
+}
+
+function findHeaderColIndex_(headers, candidates) {
+  for (let c = 0; c < candidates.length; c++) {
+    const target = String(candidates[c]).trim().toLowerCase();
+    for (let i = 0; i < headers.length; i++) {
+      const h = String(headers[i] || '').trim().toLowerCase();
+      if (h === target || h.replace(/\s*\[auto\]\s*/i, '') === target) {
+        return i + 1;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Inspecciona referencias de un SKU en las 14+ hojas dependientes y ejecuta
+ * los pre-checks de seguridad B-01 a B-05 (SDD-015 §3 y §5).
+ */
+function inspectSkuRefsAndBlocks_(sku) {
+  const skuUpper = String(sku || '').trim().toUpperCase();
+  if (!skuUpper) throw appError_('VALIDATION', 'Debe indicar un SKU válido.');
+
+  const catItem = getByPk_('catalogo', skuUpper);
+  const ss = getSpreadsheet_();
+  const porHoja = [];
+  let totalRefs = 0;
+  let bomRefsCount = 0;
+  const openDocs = [];
+  const openLoans = [];
+
+  // Mapas de cabeceras abiertas para B-02
+  const openCotIds = {};
+  try {
+    const cotCab = listEntity_('cotizaciones_cabecera', { pageSize: 5000 }).rows;
+    cotCab.forEach(function (c) {
+      const est = String(c.estado || '').trim().toUpperCase();
+      if (est === 'BORRADOR' || est === 'ENVIADA' || est === 'PENDIENTE') {
+        openCotIds[String(c.cot_id || '').trim().toUpperCase()] = est;
+      }
+    });
+  } catch (e) {}
+
+  const openSolIds = {};
+  try {
+    const solCab = listEntity_('solicitudes_cab', { pageSize: 5000 }).rows;
+    solCab.forEach(function (s) {
+      const est = String(s.estado || '').trim().toUpperCase();
+      if (est === 'BORRADOR' || est === 'APROBADA' || est === 'ENVIADA' || est === 'PENDIENTE' || est === 'PARCIAL') {
+        openSolIds[String(s.sol_id || '').trim().toUpperCase()] = est;
+      }
+    });
+  } catch (e) {}
+
+  SDD015_REF_SHEETS.forEach(function (refDef) {
+    const sh = ss.getSheetByName(refDef.sheet);
+    if (!sh) return;
+    const lastRow = sh.getLastRow();
+    if (lastRow <= refDef.headerRow) return;
+    const lastCol = Math.max(1, sh.getLastColumn());
+    const headers = sh.getRange(refDef.headerRow, 1, 1, lastCol).getValues()[0];
+    const skuColIdx = findHeaderColIndex_(headers, refDef.skuCols);
+    if (skuColIdx === -1) return;
+
+    const numRows = lastRow - refDef.headerRow;
+    const data = sh.getRange(refDef.headerRow + 1, 1, numRows, lastCol).getValues();
+    let count = 0;
+
+    const colEstado = findHeaderColIndex_(headers, ['Estado', 'estado', 'estado_linea']);
+    const colDocId = findHeaderColIndex_(headers, ['Cot ID', 'cot_id', 'sol_id', 'OC ID', 'oc_id', 'ID', 'id']);
+    const colPend = findHeaderColIndex_(headers, ['Pendiente', 'cant_pendiente', 'Devuelto']);
+
+    for (let i = 0; i < data.length; i++) {
+      const val = String(data[i][skuColIdx - 1] || '').trim().toUpperCase();
+      if (val !== skuUpper) continue;
+      count += 1;
+
+      // B-02: Documentos abiertos
+      if (refDef.sheet === 'Cotizaciones_Detalle' && colDocId !== -1) {
+        const cid = String(data[i][colDocId - 1] || '').trim().toUpperCase();
+        if (cid && openCotIds[cid]) {
+          openDocs.push({ tipo: 'COTIZACION', id: cid, estado: openCotIds[cid], hoja: refDef.sheet });
+        }
+      } else if (refDef.sheet === 'Solicitudes_Det' && colDocId !== -1) {
+        const sid = String(data[i][colDocId - 1] || '').trim().toUpperCase();
+        if (sid && openSolIds[sid]) {
+          openDocs.push({ tipo: 'SOLICITUD', id: sid, estado: openSolIds[sid], hoja: refDef.sheet });
+        }
+      } else if (refDef.sheet === 'OrdenesCompra') {
+        const est = colEstado !== -1 ? String(data[i][colEstado - 1] || '').trim().toUpperCase() : '';
+        if (est === 'EMITIDA' || est === 'PARCIAL' || est === 'ABIERTA' || est === 'BORRADOR') {
+          const oid = colDocId !== -1 ? String(data[i][colDocId - 1] || '').trim() : ('OC-R' + (refDef.headerRow + 1 + i));
+          openDocs.push({ tipo: 'ORDEN_COMPRA', id: oid, estado: est, hoja: refDef.sheet });
+        }
+      }
+
+      // B-03: Préstamo activo sin devolver
+      if (refDef.sheet === 'PrestamosEquipos') {
+        const est = colEstado !== -1 ? String(data[i][colEstado - 1] || '').trim().toUpperCase() : '';
+        const pendVal = colPend !== -1 ? Number(data[i][colPend - 1] || 0) : 0;
+        if (est === 'PRESTADO' || est === 'ACTIVO' || est === 'PARCIAL' || est === 'PENDIENTE' || pendVal > 0) {
+          const pid = colDocId !== -1 ? String(data[i][colDocId - 1] || '').trim() : ('PREST-R' + (refDef.headerRow + 1 + i));
+          openLoans.push({ id: pid, estado: est || 'PENDIENTE' });
+        }
+      }
+    }
+
+    if (count > 0) {
+      totalRefs += count;
+      if (refDef.sheet === 'BOM_Puertas' || refDef.sheet === 'Validacion_BOM_Maestro') {
+        bomRefsCount += count;
+      }
+      porHoja.push({
+        grupo: refDef.group,
+        hoja: refDef.sheet,
+        registros: count,
+      });
+    }
+  });
+
+  // Deduplicar openDocs por tipo+id
+  const uniqueOpenDocs = [];
+  const seenDoc = {};
+  openDocs.forEach(function (d) {
+    const k = d.tipo + ':' + d.id;
+    if (!seenDoc[k]) {
+      seenDoc[k] = true;
+      uniqueOpenDocs.push(d);
+    }
+  });
+
+  const bloqueos = [];
+  const stockActual = Number(catItem.stock_actual || 0);
+  const pmpActual = Number(catItem.pmp || catItem.precio_ref_neto || 0);
+
+  // B-01
+  if (/^GEN-/i.test(skuUpper)) {
+    bloqueos.push({
+      codigo: 'B-01',
+      severidad: 'BLOQUEO',
+      mensaje: 'Contenedor genérico GEN-*: no puede eliminarse, inactivarse ni fusionarse.',
+    });
+  }
+
+  // B-02
+  if (uniqueOpenDocs.length > 0) {
+    bloqueos.push({
+      codigo: 'B-02',
+      severidad: 'BLOQUEO',
+      mensaje: 'Tiene documentos abiertos pendientes (' + uniqueOpenDocs.map(function (d) { return d.id + ' [' + d.estado + ']'; }).join(', ') + '). Ciérralos o reasígnalos primero.',
+      documentos: uniqueOpenDocs,
+    });
+  }
+
+  // B-03
+  if (/^EQU-/i.test(skuUpper) && openLoans.length > 0) {
+    bloqueos.push({
+      codigo: 'B-03',
+      severidad: 'BLOQUEO',
+      mensaje: 'Equipo con préstamo activo sin devolver (' + openLoans.map(function (l) { return l.id; }).join(', ') + '). Registra la devolución primero.',
+      prestamos: openLoans,
+    });
+  }
+
+  // B-04
+  if (bomRefsCount > 0) {
+    bloqueos.push({
+      codigo: 'B-04',
+      severidad: 'DECISION',
+      mensaje: 'Está activo en ' + bomRefsCount + ' línea(s) de receta BOM (BOM_Puertas / Validacion_BOM_Maestro). Indica un sucesor para migrar la receta o confirma desactivar sin migrar.',
+      bom_refs: bomRefsCount,
+    });
+  }
+
+  // B-05
+  if (stockActual !== 0) {
+    bloqueos.push({
+      codigo: 'B-05',
+      severidad: 'ADVERTENCIA',
+      mensaje: 'El SKU mantiene stock actual de ' + stockActual + ' ' + (catItem.unidad || 'u.') + '. Puedes permitir salidas hasta agotar existencia (0) o emitir Ajuste (-) por obsolescencia (solo admin).',
+      stock_actual: stockActual,
+      valor_estimado: Number((stockActual * pmpActual).toFixed(2)),
+    });
+  }
+
+  const tieneBloqueoDuro = bloqueos.some(function (b) { return b.severidad === 'BLOQUEO'; });
+  const puedeEliminar = !tieneBloqueoDuro && totalRefs === 0 && stockActual === 0;
+
+  return {
+    ok: true,
+    sku: skuUpper,
+    descripcion: catItem.descripcion || '',
+    categoria: catItem.categoria || '',
+    unidad: catItem.unidad || '',
+    activo: String(catItem.activo || 'SI').toUpperCase(),
+    estado_ciclo: String(catItem.estado_ciclo || 'ACTIVO').toUpperCase(),
+    sustituido_por: catItem.sustituido_por || '',
+    motivo_baja: catItem.motivo_baja || '',
+    stock_actual: stockActual,
+    pmp: pmpActual,
+    total_refs: totalRefs,
+    por_hoja: porHoja,
+    bloqueos: bloqueos,
+    tiene_bloqueo_duro: tieneBloqueoDuro,
+    puede_eliminar: puedeEliminar,
+    bom_refs: bomRefsCount,
+    documentos_abiertos: uniqueOpenDocs,
+    prestamos_activos: openLoans,
+  };
+}
+
+function handleCatalogoCheckRefs_(params) {
+  return inspectSkuRefsAndBlocks_(params && params.sku);
+}
+
+/**
+ * Caso A — Eliminar SKU sin historial (catalogo.delete)
+ * Limpia solo columnas de entrada sin deleteRow() para preservar fórmulas.
+ */
+function handleCatalogoDelete_(params, user, requestId) {
+  const sku = String((params && params.sku) || '').trim().toUpperCase();
+  const check = inspectSkuRefsAndBlocks_(sku);
+
+  if (check.bloqueos.some(function (b) { return b.codigo === 'B-01'; })) {
+    throw appError_('BLOCKED_B01', 'B-01: Los SKU genéricos GEN-* no pueden eliminarse.');
+  }
+  if (check.total_refs > 0) {
+    const detalle = check.por_hoja.map(function (h) { return h.registros + ' en ' + h.hoja; }).join(', ');
+    throw appError_('HAS_HISTORY', '409 HAS_HISTORY: No se puede eliminar ' + sku + ' porque tiene historial (' + detalle + '). Usa "Dar de baja" o "Fusionar".');
+  }
+  if (check.stock_actual !== 0) {
+    throw appError_('HAS_STOCK', 'No se puede eliminar ' + sku + ' porque tiene stock actual (' + check.stock_actual + '). Debe estar en 0.');
+  }
+
+  const def = SCHEMA.catalogo;
+  const sh = getSheet_(def.sheet);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+
+  try {
+    const cols = headerMap_(sh, def.headerRow);
+    const pkCol = cols[def.inputs[def.pk]];
+    const lastRow = sh.getLastRow();
+    const pkVals = sh.getRange(def.firstRow, pkCol, lastRow - def.firstRow + 1, 1).getValues();
+    let targetRow = -1;
+    for (let i = 0; i < pkVals.length; i++) {
+      if (String(pkVals[i][0] || '').trim().toUpperCase() === sku) {
+        targetRow = def.firstRow + i;
+        break;
+      }
+    }
+    if (targetRow === -1) throw appError_('NOT_FOUND', 'SKU no encontrado en Catálogo: ' + sku);
+
+    const before = readRow_(sh, targetRow, cols, def);
+    Object.keys(def.inputs).forEach(function (apiKey) {
+      const colIdx = cols[def.inputs[apiKey]];
+      if (colIdx) sh.getRange(targetRow, colIdx).clearContent();
+    });
+    SpreadsheetApp.flush();
+
+    logAudit_(user, 'DELETE', 'catalogo', sku, before, null);
+    touchVersion('catalogo');
+    return { ok: true, deleted: true, sku: sku, clearedRow: targetRow };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Caso D — Inactivar sin sustituto (catalogo.inactivar)
+ * Opcionalmente emite Ajuste (-) por obsolescencia (solo admin) y pasa directo a ARCHIVADO.
+ */
+function handleCatalogoInactivar_(params, user, requestId) {
+  setupSDD015CatalogoLifecycle_();
+  const sku = String((params && params.sku) || '').trim().toUpperCase();
+  const motivo = String((params && params.motivo_baja) || 'OBSOLETO').trim();
+  const bajaFisica = Boolean(params && params.baja_fisica_obsolescencia);
+  const confirmarSinBom = Boolean(params && params.confirmar_eliminar_bom);
+
+  const check = inspectSkuRefsAndBlocks_(sku);
+  const hardBlocks = check.bloqueos.filter(function (b) { return b.severidad === 'BLOQUEO'; });
+  if (hardBlocks.length > 0) {
+    throw appError_('BLOCKED', hardBlocks.map(function (b) { return b.codigo + ': ' + b.mensaje; }).join(' | '));
+  }
+  if (check.bom_refs > 0 && !confirmarSinBom) {
+    throw appError_('BLOCKED_B04', 'B-04: El SKU está activo en ' + check.bom_refs + ' línea(s) de receta BOM. Confirma continuar sin migrar o usa "Descontinuar con sucesor".');
+  }
+
+  let movAjuste = null;
+  let stockRestante = check.stock_actual;
+  const hoy = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd');
+
+  if (bajaFisica && check.stock_actual > 0) {
+    if (!user || user.role !== 'admin') {
+      throw appError_('FORBIDDEN', 'Solo el rol admin puede emitir Ajuste (-) por baja física de obsolescencia.');
+    }
+    movAjuste = createMovimiento_({
+      fecha: hoy,
+      tipo: 'Ajuste (-)',
+      sku: sku,
+      cantidad: check.stock_actual,
+      taller_destino: 'Bodega',
+      entregado_a: user.name || user.username || 'Admin',
+      observaciones: 'SDD-015 Baja física por OBSOLESCENCIA (' + motivo + ')',
+      ref_tipo: 'OBSOLESCENCIA',
+      ref_id: 'BAJA-' + sku,
+      omitir_puerta_admin: true,
+      operation_id: requestId ? ('BAJA-OBS-' + requestId) : undefined,
+    }, user, requestId);
+    stockRestante = 0;
+  }
+
+  const nuevoEstadoCiclo = stockRestante <= 0 ? 'ARCHIVADO' : 'INACTIVO';
+  const upd = updateByPk_('catalogo', sku, {
+    activo: 'NO',
+    estado_ciclo: nuevoEstadoCiclo,
+    sustituido_por: '',
+    motivo_baja: motivo,
+    fecha_baja: hoy,
+    baja_por: (user && user.username) || 'sistema',
+  }, user, requestId);
+
+  touchVersion('catalogo');
+  touchVersion('inventario');
+  return {
+    ok: true,
+    sku: sku,
+    estado_ciclo: nuevoEstadoCiclo,
+    activo: 'NO',
+    ajuste_obsolescencia: movAjuste,
+    row: upd.row,
+  };
+}
+
+/**
+ * Detecta ciclos de sustitución (A -> B -> A)
+ */
+function hasSubstitutionCycle_(origenSku, sucesorSku) {
+  const catRows = listEntity_('catalogo', { pageSize: 5000 }).rows;
+  const map = {};
+  catRows.forEach(function (r) {
+    if (r.sku) map[String(r.sku).trim().toUpperCase()] = String(r.sustituido_por || '').trim().toUpperCase();
+  });
+  let curr = String(sucesorSku || '').trim().toUpperCase();
+  const visited = {};
+  visited[String(origenSku || '').trim().toUpperCase()] = true;
+  while (curr) {
+    if (visited[curr]) return true;
+    visited[curr] = true;
+    curr = map[curr] || '';
+  }
+  return false;
+}
+
+/**
+ * Caso C — Descontinuar con sucesor (catalogo.descontinuar)
+ */
+function handleCatalogoDescontinuar_(params, user, requestId) {
+  setupSDD015CatalogoLifecycle_();
+  const sku = String((params && params.sku) || '').trim().toUpperCase();
+  const sucesor = String((params && (params.sustituido_por || params.sucesor)) || '').trim().toUpperCase();
+  const motivo = String((params && params.motivo_baja) || 'SUSTITUIDO').trim();
+  const migrarBom = Boolean(params && params.migrar_bom);
+  const migrarPolitica = Boolean(params && params.migrar_politica);
+
+  if (!sucesor) throw appError_('VALIDATION', 'Debe especificar el SKU sucesor (sustituido_por).');
+  if (sku === sucesor) throw appError_('VALIDATION', 'El SKU sucesor no puede ser el mismo SKU.');
+
+  const sucCat = getByPk_('catalogo', sucesor);
+  if (isSkuInactivoSDD015_(sucCat)) {
+    throw appError_('VALIDATION', 'El SKU sucesor ' + sucesor + ' debe estar ACTIVO.');
+  }
+  if (hasSubstitutionCycle_(sku, sucesor)) {
+    throw appError_('CONFLICT', 'Ciclo de sustitución detectado entre ' + sku + ' y ' + sucesor + '.');
+  }
+
+  const check = inspectSkuRefsAndBlocks_(sku);
+  const hardBlocks = check.bloqueos.filter(function (b) { return b.severidad === 'BLOQUEO'; });
+  if (hardBlocks.length > 0) {
+    throw appError_('BLOCKED', hardBlocks.map(function (b) { return b.codigo + ': ' + b.mensaje; }).join(' | '));
+  }
+
+  const migrated = { bom: 0, validacion_bom: 0, politica: 0 };
+  if (migrarBom) {
+    migrated.bom = reassignSheetSku_('BOM_Puertas', 1, ['sku', 'SKU'], sku, sucesor, 'consolidate_bom', ['modelo', 'Modelo Puerta']);
+    migrated.validacion_bom = reassignSheetSku_('Validacion_BOM_Maestro', 1, ['SKU', 'sku'], sku, sucesor, 'consolidate_bom', ['Modelo Puerta', 'modelo_puerta']);
+    touchVersion('bom');
+  }
+  if (migrarPolitica) {
+    migrated.politica = reassignSheetSku_('Politica_SKU', 1, ['SKU', 'sku'], sku, sucesor, 'dedupe_single', []);
+  }
+
+  const hoy = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  const nuevoEstadoCiclo = check.stock_actual <= 0 ? 'ARCHIVADO' : 'DESCONTINUADO';
+
+  const upd = updateByPk_('catalogo', sku, {
+    activo: 'NO',
+    estado_ciclo: nuevoEstadoCiclo,
+    sustituido_por: sucesor,
+    motivo_baja: motivo,
+    fecha_baja: hoy,
+    baja_por: (user && user.username) || 'sistema',
+  }, user, requestId);
+
+  touchVersion('catalogo');
+  return {
+    ok: true,
+    sku: sku,
+    sustituido_por: sucesor,
+    estado_ciclo: nuevoEstadoCiclo,
+    migrated: migrated,
+    row: upd.row,
+  };
+}
+
+/**
+ * Reactivar SKU (solo admin; no aplica a SKU fusionados por DUPLICADO_FUSION)
+ */
+function handleCatalogoReactivar_(params, user, requestId) {
+  if (!user || user.role !== 'admin') {
+    throw appError_('FORBIDDEN', 'Solo el rol admin puede reactivar SKUs.');
+  }
+  setupSDD015CatalogoLifecycle_();
+  const sku = String((params && params.sku) || '').trim().toUpperCase();
+  const item = getByPk_('catalogo', sku);
+
+  if (String(item.motivo_baja || '').trim().toUpperCase() === 'DUPLICADO_FUSION') {
+    throw appError_('FORBIDDEN', 'Un SKU archivado por fusión atómica (DUPLICADO_FUSION) no puede reactivarse porque su historial fue transferido a ' + (item.sustituido_por || 'su destino') + '.');
+  }
+
+  const upd = updateByPk_('catalogo', sku, {
+    activo: 'SI',
+    estado_ciclo: 'ACTIVO',
+    sustituido_por: '',
+    motivo_baja: '',
+    fecha_baja: '',
+    baja_por: '',
+  }, user, requestId);
+
+  touchVersion('catalogo');
+  return { ok: true, sku: sku, estado_ciclo: 'ACTIVO', activo: 'SI', row: upd.row };
+}
+
+/**
+ * Transición automática a ARCHIVADO cuando un SKU DESCONTINUADO/INACTIVO llega a stock 0
+ */
+function tryAutoArchiveSkuZeroStock_(sku, user) {
+  try {
+    const skuUpper = String(sku || '').trim().toUpperCase();
+    const cat = getByPk_('catalogo', skuUpper);
+    const ciclo = String(cat.estado_ciclo || 'ACTIVO').trim().toUpperCase();
+    if (ciclo !== 'DESCONTINUADO' && ciclo !== 'INACTIVO') return;
+    if (Number(cat.stock_actual || 0) > 0) return;
+
+    const check = inspectSkuRefsAndBlocks_(skuUpper);
+    if (check.documentos_abiertos && check.documentos_abiertos.length > 0) return;
+
+    updateByPk_('catalogo', skuUpper, {
+      activo: 'NO',
+      estado_ciclo: 'ARCHIVADO',
+    }, user || { username: 'sistema' }, null);
+  } catch (e) {
+    // Silencioso para no interrumpir movimiento principal
+  }
+}
+
+/**
+ * Calcula el PMP consolidado estimado a partir de Compras de uno o más SKUs
+ */
+function estimateConsolidatedPmp_(skus) {
+  const targetSet = {};
+  skus.forEach(function (s) { targetSet[String(s || '').trim().toUpperCase()] = true; });
+  let totalQty = 0;
+  let totalCost = 0;
+  try {
+    const compras = listEntity_('compras', { pageSize: 10000 }).rows;
+    compras.forEach(function (c) {
+      const s = String(c.sku || '').trim().toUpperCase();
+      if (!targetSet[s]) return;
+      const qty = Number(c.cant_recibida || c.cant_pedida || 0);
+      const unit = Number(c.precio_unit_pagado || c.costo_neto_unit || 0);
+      if (qty > 0 && unit > 0) {
+        const isCcf = String(c.tipo_dte || '').toUpperCase().indexOf('CCF') !== -1 || c.tipo_dte === '03';
+        const neto = isCcf ? (unit / 1.13) : unit;
+        totalQty += qty;
+        totalCost += qty * neto;
+      }
+    });
+  } catch (e) {}
+  return totalQty > 0 ? Number((totalCost / totalQty).toFixed(4)) : 0;
+}
+
+/**
+ * Caso B Paso 1 — Vista previa de fusión (catalogo.mergePreview) · Solo admin
+ */
+function handleCatalogoMergePreview_(params, user) {
+  if (!user || user.role !== 'admin') {
+    throw appError_('FORBIDDEN', 'Solo el rol admin puede ejecutar fusiones de SKUs.');
+  }
+  const origen = String((params && params.origen) || '').trim().toUpperCase();
+  const destino = String((params && params.destino) || '').trim().toUpperCase();
+
+  if (!origen || !destino) throw appError_('VALIDATION', 'Debe especificar SKU origen y SKU destino.');
+  if (origen === destino) throw appError_('VALIDATION', 'El SKU origen y el SKU destino deben ser distintos.');
+  if (/^GEN-/i.test(origen) || /^GEN-/i.test(destino)) {
+    throw appError_('BLOCKED_B01', 'B-01: Los SKUs genéricos GEN-* no pueden participar en una fusión.');
+  }
+
+  const catOrigen = getByPk_('catalogo', origen);
+  const catDestino = getByPk_('catalogo', destino);
+  if (isSkuInactivoSDD015_(catDestino)) {
+    throw appError_('VALIDATION', 'El SKU destino ' + destino + ' debe estar ACTIVO.');
+  }
+
+  const checkOrigen = inspectSkuRefsAndBlocks_(origen);
+  const bloqueos = checkOrigen.bloqueos.filter(function (b) { return b.severidad === 'BLOQUEO'; });
+  const advertencias = [];
+
+  // B-06: Unidades distintas
+  const uOrig = String(catOrigen.unidad || '').trim().toLowerCase();
+  const uDest = String(catDestino.unidad || '').trim().toLowerCase();
+  if (uOrig && uDest && uOrig !== uDest) {
+    advertencias.push({
+      codigo: 'B-06-UNIDAD',
+      severidad: 'ADVERTENCIA',
+      mensaje: 'Unidades distintas: origen usa "' + catOrigen.unidad + '" y destino usa "' + catDestino.unidad + '". Verifica equivalencia antes de fusionar.',
+    });
+  }
+
+  // B-06: Familias incompatibles (EQU-* vs no EQU-*)
+  const famOrig = getSkuPrefixFamily_(origen);
+  const famDest = getSkuPrefixFamily_(destino);
+  if ((famOrig === 'EQU' && famDest !== 'EQU') || (famOrig !== 'EQU' && famDest === 'EQU')) {
+    advertencias.push({
+      codigo: 'B-06-FAMILIA',
+      severidad: 'ADVERTENCIA',
+      mensaje: 'Familias incompatibles (' + famOrig + ' vs ' + famDest + '): no mezcles equipos/herramientas con insumos consumibles.',
+    });
+  } else if (famOrig && famDest && famOrig !== famDest) {
+    advertencias.push({
+      codigo: 'B-06-FAMILIA',
+      severidad: 'INFO',
+      mensaje: 'Prefijos de familia distintos (' + famOrig + ' → ' + famDest + ').',
+    });
+  }
+
+  // B-06: Doble conteo físico registrado
+  const hasConteoOrig = catOrigen.ultimo_conteo !== '' && catOrigen.ultimo_conteo !== null && catOrigen.ultimo_conteo !== undefined;
+  const hasConteoDest = catDestino.ultimo_conteo !== '' && catDestino.ultimo_conteo !== null && catDestino.ultimo_conteo !== undefined;
+  const conflictoConteo = hasConteoOrig && hasConteoDest;
+  if (conflictoConteo) {
+    advertencias.push({
+      codigo: 'B-06-CONTEO',
+      severidad: 'CRITICA',
+      mensaje: 'Ambos SKUs tienen conteo físico registrado (origen: ' + catOrigen.ultimo_conteo + ' el ' + (catOrigen.fecha_conteo || 's/f') + '; destino: ' + catDestino.ultimo_conteo + ' el ' + (catDestino.fecha_conteo || 's/f') + '). Debes confirmar el conteo físico único resultante o dejarlo vacío para recontar.',
+    });
+  }
+
+  const pmpOrig = Number(catOrigen.pmp || catOrigen.precio_ref_neto || 0);
+  const pmpDest = Number(catDestino.pmp || catDestino.precio_ref_neto || 0);
+  const pmpEst = estimateConsolidatedPmp_([origen, destino]) || pmpDest || pmpOrig;
+  const stockOrig = Number(catOrigen.stock_actual || 0);
+  const stockDest = Number(catDestino.stock_actual || 0);
+
+  return {
+    ok: true,
+    origen: {
+      sku: origen,
+      descripcion: catOrigen.descripcion,
+      unidad: catOrigen.unidad,
+      categoria: catOrigen.categoria,
+      stock_inicial: Number(catOrigen.stock_inicial || 0),
+      stock_actual: stockOrig,
+      ultimo_conteo: catOrigen.ultimo_conteo,
+      fecha_conteo: catOrigen.fecha_conteo,
+      pmp: pmpOrig,
+    },
+    destino: {
+      sku: destino,
+      descripcion: catDestino.descripcion,
+      unidad: catDestino.unidad,
+      categoria: catDestino.categoria,
+      stock_inicial: Number(catDestino.stock_inicial || 0),
+      stock_actual: stockDest,
+      ultimo_conteo: catDestino.ultimo_conteo,
+      fecha_conteo: catDestino.fecha_conteo,
+      pmp: pmpDest,
+    },
+    por_hoja: checkOrigen.por_hoja,
+    total_filas_reasignar: checkOrigen.total_refs,
+    stock_combinado: Number((stockOrig + stockDest).toFixed(4)),
+    pmp_destino_actual: pmpDest,
+    pmp_estimado_post_fusion: pmpEst,
+    conflicto_conteo: conflictoConteo,
+    bloqueos: bloqueos,
+    advertencias: advertencias,
+    puede_fusionar: bloqueos.length === 0,
+  };
+}
+
+/**
+ * Reasigna SKU origen -> destino en una hoja específica, evitando duplicados
+ * en tablas de recetas (BOM), políticas o precios por proveedor.
+ */
+function reassignSheetSku_(sheetName, headerRow, skuCols, origenSku, destinoSku, mode, keyCols) {
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName(sheetName);
+  if (!sh) return 0;
+  const lastRow = sh.getLastRow();
+  if (lastRow <= headerRow) return 0;
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const headers = sh.getRange(headerRow, 1, 1, lastCol).getValues()[0];
+  const skuColIdx = findHeaderColIndex_(headers, skuCols);
+  if (skuColIdx === -1) return 0;
+
+  const keyColIdx = (keyCols && keyCols.length) ? findHeaderColIndex_(headers, keyCols) : -1;
+  const numRows = lastRow - headerRow;
+  const range = sh.getRange(headerRow + 1, 1, numRows, lastCol);
+  const data = range.getValues();
+
+  // Recolectar llaves ya existentes para destino
+  const destKeys = {};
+  let destSingleExists = false;
+  for (let i = 0; i < data.length; i++) {
+    const val = String(data[i][skuColIdx - 1] || '').trim().toUpperCase();
+    if (val === destinoSku) {
+      destSingleExists = true;
+      if (keyColIdx !== -1) {
+        const k = String(data[i][keyColIdx - 1] || '').trim().toUpperCase();
+        destKeys[k] = true;
+      }
+    }
+  }
+
+  let updated = 0;
+  for (let i = 0; i < data.length; i++) {
+    const val = String(data[i][skuColIdx - 1] || '').trim().toUpperCase();
+    if (val !== origenSku) continue;
+
+    if (mode === 'dedupe_single' && destSingleExists) {
+      // Ya existe configuración en destino: desactivar/limpiar duplicado de origen
+      for (let c = 0; c < lastCol; c++) data[i][c] = '';
+      updated += 1;
+    } else if ((mode === 'consolidate_bom' || mode === 'dedupe_pair') && keyColIdx !== -1) {
+      const k = String(data[i][keyColIdx - 1] || '').trim().toUpperCase();
+      if (destKeys[k]) {
+        // Evitar duplicar par (modelo, sku) o (sku, proveedor)
+        for (let c = 0; c < lastCol; c++) data[i][c] = '';
+      } else {
+        data[i][skuColIdx - 1] = destinoSku;
+        destKeys[k] = true;
+      }
+      updated += 1;
+    } else {
+      data[i][skuColIdx - 1] = destinoSku;
+      if (mode === 'dedupe_single') destSingleExists = true;
+      updated += 1;
+    }
+  }
+
+  if (updated > 0) {
+    range.setValues(data);
+  }
+  return updated;
+}
+
+/**
+ * Caso B Paso 2 — Fusión atómica de duplicados (catalogo.merge)
+ * Exclusivo de admin, bajo LockService + idempotencia en _TXN + snapshot en _LOG.
+ */
+function handleCatalogoMerge_(params, user, requestId) {
+  if (!user || user.role !== 'admin') {
+    throw appError_('FORBIDDEN', 'Solo el rol admin puede ejecutar fusiones atómicas de SKUs.');
+  }
+  setupSDD015CatalogoLifecycle_();
+
+  const origen = String((params && params.origen) || '').trim().toUpperCase();
+  const destino = String((params && params.destino) || '').trim().toUpperCase();
+  const motivo = String((params && params.motivo) || 'DUPLICADO_FUSION').trim();
+  const nuevoConteoConfirmado = (params && params.nuevo_conteo_confirmado !== undefined && params.nuevo_conteo_confirmado !== '' && params.nuevo_conteo_confirmado !== null)
+    ? Number(params.nuevo_conteo_confirmado)
+    : null;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+
+  try {
+    // 1. Idempotencia en _TXN
+    const opId = (params && params.operation_id) || (requestId ? ('MERGE-' + requestId) : ('MERGE-' + origen + '-' + destino + '-' + Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyyMMddHHmm')));
+    const payloadHash = sha256_(JSON.stringify({ origen: origen, destino: destino, motivo: motivo, nuevoConteoConfirmado: nuevoConteoConfirmado }));
+    const shTxn = getSheet_('_TXN');
+    const txnRows = shTxn.getDataRange().getValues();
+    for (let i = 1; i < txnRows.length; i++) {
+      if (String(txnRows[i][0] || '').trim() === opId) {
+        if (String(txnRows[i][2] || '').trim() === payloadHash) {
+          try { return JSON.parse(txnRows[i][5]); } catch (e) { return { ok: true, idempotent: true, operation_id: opId }; }
+        }
+        throw appError_('CONFLICT', '409 CONFLICT: operation_id de fusión ya utilizado con datos distintos.');
+      }
+    }
+
+    // 2. Re-validar preview y bloqueos
+    const preview = handleCatalogoMergePreview_({ origen: origen, destino: destino }, user);
+    if (!preview.puede_fusionar) {
+      throw appError_('BLOCKED', preview.bloqueos.map(function (b) { return b.codigo + ': ' + b.mensaje; }).join(' | '));
+    }
+
+    const beforeSnapshot = { origen: preview.origen, destino: preview.destino };
+
+    // 3. Reasignar todas las hojas dependientes
+    const reasignadoPorHoja = [];
+    let totalReasignado = 0;
+    SDD015_REF_SHEETS.forEach(function (refDef) {
+      const cnt = reassignSheetSku_(refDef.sheet, refDef.headerRow, refDef.skuCols, origen, destino, refDef.mode, refDef.keyCols);
+      if (cnt > 0) {
+        totalReasignado += cnt;
+        reasignadoPorHoja.push({ hoja: refDef.sheet, filas: cnt });
+      }
+    });
+
+    // 4. Actualizar destino: alias sku_anterior, suma de stock_inicial y conteo físico único
+    const catOrigRaw = getByPk_('catalogo', origen);
+    const catDestRaw = getByPk_('catalogo', destino);
+    const aliasList = String(catDestRaw.sku_anterior || '')
+      .split(',')
+      .map(function (s) { return s.trim(); })
+      .filter(function (s) { return Boolean(s); });
+    if (aliasList.indexOf(origen) === -1) aliasList.push(origen);
+
+    const hoy = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd');
+    const destChanges = {
+      sku_anterior: aliasList.join(', '),
+      stock_inicial: Number(catDestRaw.stock_inicial || 0) + Number(catOrigRaw.stock_inicial || 0),
+    };
+
+    if (nuevoConteoConfirmado !== null && !isNaN(nuevoConteoConfirmado)) {
+      destChanges.ultimo_conteo = nuevoConteoConfirmado;
+      destChanges.fecha_conteo = hoy;
+    } else if (preview.conflicto_conteo) {
+      // Limpiar último conteo para forzar conteo físico único post-fusión
+      destChanges.ultimo_conteo = '';
+      destChanges.fecha_conteo = '';
+    }
+
+    updateByPk_('catalogo', destino, destChanges, user, null);
+
+    // 5. Archivar origen
+    updateByPk_('catalogo', origen, {
+      activo: 'NO',
+      estado_ciclo: 'ARCHIVADO',
+      sustituido_por: destino,
+      motivo_baja: 'DUPLICADO_FUSION',
+      fecha_baja: hoy,
+      baja_por: (user && user.username) || 'admin',
+      stock_inicial: 0,
+      ultimo_conteo: '',
+      fecha_conteo: '',
+    }, user, null);
+
+    // 6. Recalcular PMP consolidado del destino
+    const pmpNuevo = estimateConsolidatedPmp_([destino]);
+    if (pmpNuevo > 0) {
+      const shCat = getSheet_('Catalogo');
+      const catData = shCat.getDataRange().getValues();
+      for (let r = 3; r < catData.length; r++) {
+        if (String(catData[r][0] || '').trim().toUpperCase() === destino) {
+          shCat.getRange(r + 1, 21).setValue(pmpNuevo);
+          break;
+        }
+      }
+    }
+
+    SpreadsheetApp.flush();
+    const afterOrigen = getByPk_('catalogo', origen);
+    const afterDestino = getByPk_('catalogo', destino);
+
+    const result = {
+      ok: true,
+      operation_id: opId,
+      origen: origen,
+      destino: destino,
+      motivo: motivo,
+      total_reasignado: totalReasignado,
+      reasignado_por_hoja: reasignadoPorHoja,
+      pmp_destino_nuevo: pmpNuevo || Number(afterDestino.pmp || 0),
+      destino_row: afterDestino,
+      origen_row: afterOrigen,
+    };
+
+    // 7. Auditoría _LOG y registro en _TXN
+    logAudit_(user, 'MERGE_SKU', 'catalogo', origen + '->' + destino, beforeSnapshot, {
+      origen: afterOrigen,
+      destino: afterDestino,
+      reasignado_por_hoja: reasignadoPorHoja,
+    });
+
+    shTxn.appendRow([
+      opId,
+      'MERGE_SKU',
+      payloadHash,
+      'CONFIRMADO',
+      (user && user.username) || 'admin',
+      JSON.stringify(result),
+      new Date().toISOString(),
+    ]);
+
+    touchVersion('catalogo');
+    touchVersion('inventario');
+    touchVersion('compras');
+    touchVersion('bom');
+
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+/* ========================================================================== *
+ * SECCIÓN 14: SDD-016 — REQUERIMIENTO DE METALES POR PUERTA (N PUERTAS)
+ * ========================================================================== */
+
+const SH_REQ_METALES = 'Req_Metales';
+const SH_REQ_PEDIDOS = 'Req_Pedidos';
+
+const REQ_METALES_HEADERS = [
+  'req_id', 'puerta_id', 'sku', 'material', 'cantidad', 'unidad',
+  'uso', 'confirmada', 'nota', 'estado', 'creado_por', 'creado_en',
+  'modificado_por', 'modificado_en', 'uid',
+];
+
+const REQ_PEDIDOS_HEADERS = [
+  'pedido_id', 'fecha', 'tipo', 'puertas_json', 'cant_puertas',
+  'total_lineas', 'resumen_unidades', 'lineas_sin_confirmar',
+  'formato', 'generado_por', 'snapshot_json', 'uid',
+];
+
+function setupReqMetales_() {
+  getSheet_(SH_REQ_METALES);
+  getSheet_(SH_REQ_PEDIDOS);
+  return { ok: true, sheets: [SH_REQ_METALES, SH_REQ_PEDIDOS] };
+}
+
+function readReqSheetObjects_(sheetName) {
+  const sh = getSheet_(sheetName);
+  const lastRow = sh.getLastRow();
+  const lastCol = Math.max(1, sh.getLastColumn());
+  if (lastRow <= 1) return [];
+  const raw = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  const headers = raw[0].map(function (h) { return String(h || '').trim(); });
+  const out = [];
+  for (let i = 1; i < raw.length; i++) {
+    const row = raw[i];
+    if (!String(row[0] || '').trim()) continue;
+    const obj = { _row: i + 1 };
+    for (let c = 0; c < headers.length; c++) {
+      if (headers[c]) obj[headers[c]] = row[c];
+    }
+    out.push(obj);
+  }
+  return out;
+}
+
+function findReqTxnCached_(opId) {
+  if (!opId) return null;
+  try {
+    const shTxn = getSheet_('_TXN');
+    const rows = shTxn.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0] || '').trim() === opId) {
+        try { return JSON.parse(rows[i][5]); } catch (e) { return { ok: true, idempotent: true, operation_id: opId }; }
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function recordReqTxn_(opId, modulo, payload, user, resultObj) {
+  if (!opId) return;
+  try {
+    const shTxn = getSheet_('_TXN');
+    const hash = sha256_(JSON.stringify(payload || {}));
+    shTxn.appendRow([
+      opId,
+      modulo,
+      hash,
+      'CONFIRMADO',
+      (user && user.username) || 'sistema',
+      JSON.stringify(resultObj || { ok: true }),
+      Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
+    ]);
+  } catch (e) {}
+}
+
+function assertPuertaEditableReqMetal_(puertaId, user) {
+  const puerta = getByPk_('agenda_puertas', puertaId);
+  const est = String(puerta.estado || '').trim().toUpperCase();
+  const role = (user && user.role) || 'lectura';
+  if ((est === 'ENTREGADA' || est === 'CANCELADA') && role !== 'admin') {
+    throw appError_('FORBIDDEN', 'R-06: La puerta ' + puertaId + ' está en estado ' + puerta.estado + '; solo el rol admin puede modificar sus metales.');
+  }
+  return puerta;
+}
+
+function handleReqMetalList_(params) {
+  const p = params || {};
+  const rows = readReqSheetObjects_(SH_REQ_METALES);
+  const puertaId = String(p.puerta_id || '').trim();
+  const incluirAnuladas = Boolean(p.incluir_anuladas);
+
+  const filtradas = rows.filter(function (r) {
+    if (!incluirAnuladas && String(r.estado || '').trim().toUpperCase() === 'ANULADA') return false;
+    if (puertaId && String(r.puerta_id || '').trim() !== puertaId) return false;
+    return true;
+  });
+
+  // R-07: última fecha de exportación por puerta
+  const pedidos = readReqSheetObjects_(SH_REQ_PEDIDOS);
+  const ultimaExportPorPuerta = {};
+  pedidos.forEach(function (ped) {
+    let lista = [];
+    try { lista = JSON.parse(ped.puertas_json || '[]'); } catch (e) {}
+    const fechaStr = ped.fecha instanceof Date ? ped.fecha.toISOString() : String(ped.fecha || '');
+    lista.forEach(function (pid) {
+      if (!ultimaExportPorPuerta[pid] || fechaStr > ultimaExportPorPuerta[pid]) {
+        ultimaExportPorPuerta[pid] = fechaStr;
+      }
+    });
+  });
+
+  return {
+    ok: true,
+    items: filtradas,
+    ultima_exportacion_por_puerta: ultimaExportPorPuerta,
+  };
+}
+
+function handleReqMetalUpsert_(params, user, requestId) {
+  const p = params || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const reqUid = String(p.requestId || p.uid || requestId || '').trim();
+    const opId = reqUid ? ('RQM-UPS-' + reqUid) : '';
+    const cached = findReqTxnCached_(opId);
+    if (cached) return cached;
+
+    const puertaId = String(p.puerta_id || '').trim();
+    const linea = p.linea || {};
+    const cantidad = Number(linea.cantidad);
+    if (!puertaId) throw appError_('VALIDATION', 'puerta_id es obligatorio.');
+    if (!(cantidad > 0)) throw appError_('VALIDATION', 'La cantidad debe ser mayor a 0.');
+
+    assertPuertaEditableReqMetal_(puertaId, user);
+
+    const sku = String(linea.sku || 'NUEVO').trim().toUpperCase();
+    const material = String(linea.material || '').trim();
+    const unidad = String(linea.unidad || 'barra 6 m').trim();
+    const uso = String(linea.uso || 'Marco').trim();
+    const confirmada = linea.confirmada === true || String(linea.confirmada || '').trim().toUpperCase() === 'SI' ? 'SI' : 'NO';
+    const nota = String(linea.nota || '').trim();
+    if (!material) throw appError_('VALIDATION', 'El nombre del material es obligatorio.');
+
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+    const sh = getSheet_(SH_REQ_METALES);
+    const rows = readReqSheetObjects_(SH_REQ_METALES);
+
+    let reqId = String(linea.req_id || '').trim();
+    const existente = reqId ? rows.find(function (r) { return String(r.req_id).trim() === reqId; }) : null;
+
+    if (existente) {
+      const updated = [
+        existente.req_id, puertaId, sku, material, cantidad, unidad,
+        uso, confirmada, nota, 'Activa',
+        existente.creado_por || username, existente.creado_en || nowIso,
+        username, nowIso, reqUid || existente.uid || '',
+      ];
+      sh.getRange(existente._row, 1, 1, REQ_METALES_HEADERS.length).setValues([updated]);
+      logAudit_(user, 'UPDATE', SH_REQ_METALES, reqId, existente, updated);
+    } else {
+      const seq = nextCorrelative_('RQM', 'RQM-26', 4);
+      reqId = seq.formatted;
+      const nueva = [
+        reqId, puertaId, sku, material, cantidad, unidad,
+        uso, confirmada, nota, 'Activa',
+        username, nowIso, username, nowIso, reqUid,
+      ];
+      sh.appendRow(nueva);
+      logAudit_(user, 'CREATE', SH_REQ_METALES, reqId, null, nueva);
+    }
+
+    const res = { ok: true, req_id: reqId, puerta_id: puertaId };
+    recordReqTxn_(opId, 'REQ_METALES', { puertaId: puertaId, linea: linea }, user, res);
+    touchVersion('reqmetales');
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleReqMetalConfirmar_(params, user, requestId) {
+  const p = params || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const reqId = String(p.req_id || '').trim();
+    if (!reqId) throw appError_('VALIDATION', 'req_id es obligatorio.');
+    const confirmada = p.confirmada === true || String(p.confirmada || '').trim().toUpperCase() === 'SI' ? 'SI' : 'NO';
+
+    const sh = getSheet_(SH_REQ_METALES);
+    const rows = readReqSheetObjects_(SH_REQ_METALES);
+    const row = rows.find(function (r) { return String(r.req_id).trim() === reqId; });
+    if (!row) throw appError_('NOT_FOUND', 'Línea no encontrada: ' + reqId);
+
+    assertPuertaEditableReqMetal_(String(row.puerta_id || '').trim(), user);
+
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+    sh.getRange(row._row, 8).setValue(confirmada);
+    sh.getRange(row._row, 13, 1, 2).setValues([[username, nowIso]]);
+    logAudit_(user, 'CONFIRM', SH_REQ_METALES, reqId, { confirmada: row.confirmada }, { confirmada: confirmada });
+    touchVersion('reqmetales');
+    return { ok: true, req_id: reqId, confirmada: confirmada };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleReqMetalAnular_(params, user, requestId) {
+  const p = params || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const reqId = String(p.req_id || '').trim();
+    if (!reqId) throw appError_('VALIDATION', 'req_id es obligatorio.');
+
+    const sh = getSheet_(SH_REQ_METALES);
+    const rows = readReqSheetObjects_(SH_REQ_METALES);
+    const row = rows.find(function (r) { return String(r.req_id).trim() === reqId; });
+    if (!row) throw appError_('NOT_FOUND', 'Línea no encontrada: ' + reqId);
+
+    assertPuertaEditableReqMetal_(String(row.puerta_id || '').trim(), user);
+
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+    sh.getRange(row._row, 10).setValue('Anulada');
+    sh.getRange(row._row, 13, 1, 2).setValues([[username, nowIso]]);
+    logAudit_(user, 'ANULAR', SH_REQ_METALES, reqId, { estado: row.estado }, { estado: 'Anulada' });
+    touchVersion('reqmetales');
+    return { ok: true, req_id: reqId, estado: 'Anulada' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleReqMetalCargarBom_(params, user, requestId) {
+  const p = params || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const reqUid = String(p.requestId || requestId || '').trim();
+    const opId = reqUid ? ('RQM-BOM-' + reqUid) : '';
+    const cached = findReqTxnCached_(opId);
+    if (cached) return cached;
+
+    const puertaId = String(p.puerta_id || '').trim();
+    if (!puertaId) throw appError_('VALIDATION', 'puerta_id es obligatorio.');
+    const puerta = assertPuertaEditableReqMetal_(puertaId, user);
+
+    const modelo = String(puerta.modelo || '').trim().toUpperCase();
+    const unidadesPuerta = Math.max(1, Number(puerta.unidades || 1));
+
+    let bomRows = [];
+    try {
+      bomRows = fcRead_('bom').rows.filter(function (b) {
+        const modMatch = String(b.modelo || '').trim().toUpperCase() === modelo;
+        const isAct = String(b.activo || 'SI').trim().toUpperCase() !== 'NO';
+        const isMet = String(b.sku || '').trim().toUpperCase().indexOf('MET-') === 0;
+        return modMatch && isAct && isMet;
+      });
+    } catch (e) {}
+
+    if (!bomRows.length) {
+      return { ok: true, insertadas: 0, message: 'No hay receta BOM de metales (MET-*) para el modelo ' + modelo };
+    }
+
+    const catRows = listEntity_('catalogo', { pageSize: 5000 }).rows;
+    const catMap = {};
+    catRows.forEach(function (c) {
+      if (c.sku) catMap[String(c.sku).trim().toUpperCase()] = c;
+    });
+
+    const existingActive = readReqSheetObjects_(SH_REQ_METALES).filter(function (r) {
+      return String(r.puerta_id || '').trim() === puertaId && String(r.estado || '').toUpperCase() !== 'ANULADA';
+    });
+    const existingSkus = {};
+    existingActive.forEach(function (r) {
+      existingSkus[String(r.sku || '').trim().toUpperCase()] = true;
+    });
+
+    const sh = getSheet_(SH_REQ_METALES);
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+    const nuevas = [];
+    const omitidas = [];
+
+    bomRows.forEach(function (b) {
+      const sku = String(b.sku || '').trim().toUpperCase();
+      if (!sku) return;
+      if (existingSkus[sku] && !p.forzar_duplicado) {
+        omitidas.push(sku);
+        return;
+      }
+      const cat = catMap[sku] || {};
+      const cant = Math.round(Number(b.cantidad_por_puerta || 0) * unidadesPuerta * 100) / 100;
+      if (!(cant > 0)) return;
+      const seq = nextCorrelative_('RQM', 'RQM-26', 4);
+      nuevas.push([
+        seq.formatted,
+        puertaId,
+        sku,
+        cat.descripcion || b.material || sku,
+        cant,
+        cat.unidad_compra || cat.unidad || 'barra 6 m',
+        'Marco',
+        'NO',
+        'Propuesto desde BOM (' + modelo + ' × ' + unidadesPuerta + ')',
+        'Activa',
+        username,
+        nowIso,
+        username,
+        nowIso,
+        reqUid ? (reqUid + ':' + sku) : '',
+      ]);
+    });
+
+    if (nuevas.length > 0) {
+      sh.getRange(sh.getLastRow() + 1, 1, nuevas.length, REQ_METALES_HEADERS.length).setValues(nuevas);
+      logAudit_(user, 'CARGAR_BOM', SH_REQ_METALES, puertaId, null, { modelo: modelo, insertadas: nuevas.length });
+      touchVersion('reqmetales');
+    }
+
+    const res = {
+      ok: true,
+      puerta_id: puertaId,
+      modelo: modelo,
+      insertadas: nuevas.length,
+      omitidas_existentes: omitidas,
+    };
+    recordReqTxn_(opId, 'REQ_METALES_BOM', { puertaId: puertaId, modelo: modelo }, user, res);
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * R-02, R-03, R-04: Consolida de 1 a N puertas sin mezclar unidades distintas.
+ */
+function handleReqMetalConsolidar_(params) {
+  const p = params || {};
+  const puertas = (p.puertas || []).map(function (id) { return String(id || '').trim(); }).filter(Boolean);
+  if (!puertas.length) throw appError_('VALIDATION', 'Seleccione al menos 1 puerta para consolidar.');
+
+  const setPuertas = {};
+  puertas.forEach(function (id) { setPuertas[id] = true; });
+
+  const lineas = readReqSheetObjects_(SH_REQ_METALES).filter(function (r) {
+    return String(r.estado || '').trim().toUpperCase() !== 'ANULADA' && setPuertas[String(r.puerta_id || '').trim()];
+  });
+
+  const mapa = {};
+  const totalesPorUnidad = {};
+
+  lineas.forEach(function (l) {
+    const sku = String(l.sku || 'NUEVO').trim().toUpperCase();
+    const material = String(l.material || '').trim();
+    const unidad = String(l.unidad || 'unidad').trim();
+    const key = (sku !== 'NUEVO' ? sku : material.toUpperCase()) + '|' + unidad.toLowerCase();
+    const cant = Number(l.cantidad || 0);
+    const isConf = String(l.confirmada || '').trim().toUpperCase() === 'SI';
+    const pid = String(l.puerta_id || '').trim();
+
+    if (!mapa[key]) {
+      mapa[key] = {
+        key: key,
+        sku: sku,
+        material: material,
+        unidad: unidad,
+        por_puerta: {},
+        total: 0,
+        confirmado: 0,
+        pendiente: 0,
+      };
+    }
+    mapa[key].por_puerta[pid] = Math.round(((mapa[key].por_puerta[pid] || 0) + cant) * 100) / 100;
+    mapa[key].total = Math.round((mapa[key].total + cant) * 100) / 100;
+    if (isConf) {
+      mapa[key].confirmado = Math.round((mapa[key].confirmado + cant) * 100) / 100;
+    }
+    mapa[key].pendiente = Math.max(0, Math.round((mapa[key].total - mapa[key].confirmado) * 100) / 100);
+    totalesPorUnidad[unidad] = Math.round(((totalesPorUnidad[unidad] || 0) + cant) * 100) / 100;
+  });
+
+  const filas = Object.keys(mapa).map(function (k) { return mapa[k]; }).sort(function (a, b) {
+    return a.material.localeCompare(b.material);
+  });
+  const lineasSinConfirmar = filas.filter(function (f) { return f.pendiente > 0; }).length;
+
+  return {
+    ok: true,
+    puertas: puertas,
+    cant_puertas: puertas.length,
+    filas: filas,
+    totales_por_unidad: totalesPorUnidad,
+    lineas_sin_confirmar: lineasSinConfirmar,
+  };
+}
+
+function handleReqMetalExportar_(params, user, requestId) {
+  const p = params || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const reqUid = String(p.requestId || requestId || '').trim();
+    const opId = reqUid ? ('PMT-EXP-' + reqUid) : '';
+    const cached = findReqTxnCached_(opId);
+    if (cached) return cached;
+
+    const tipo = String(p.tipo || 'CONSOLIDADO').trim().toUpperCase();
+    const formato = String(p.formato || 'XLSX').trim().toUpperCase();
+    const consolidado = handleReqMetalConsolidar_({ puertas: p.puertas || [] });
+
+    const resumenUnidades = Object.keys(consolidado.totales_por_unidad)
+      .map(function (u) { return consolidado.totales_por_unidad[u] + ' ' + u; })
+      .join(' | ');
+
+    const seq = nextCorrelative_('PMT', 'PMT-26', 3);
+    const pedidoId = seq.formatted;
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+
+    const sh = getSheet_(SH_REQ_PEDIDOS);
+    sh.appendRow([
+      pedidoId,
+      nowIso,
+      tipo,
+      JSON.stringify(consolidado.puertas),
+      consolidado.cant_puertas,
+      consolidado.filas.length,
+      resumenUnidades,
+      consolidado.lineas_sin_confirmar,
+      formato,
+      username,
+      JSON.stringify(consolidado),
+      reqUid,
+    ]);
+
+    logAudit_(user, 'EXPORT', SH_REQ_PEDIDOS, pedidoId, null, {
+      tipo: tipo,
+      formato: formato,
+      puertas: consolidado.puertas,
+      resumen_unidades: resumenUnidades,
+    });
+    touchVersion('reqmetales');
+
+    const res = {
+      ok: true,
+      pedido_id: pedidoId,
+      fecha: nowIso,
+      resumen_unidades: resumenUnidades,
+      data: consolidado,
+    };
+    recordReqTxn_(opId, 'REQ_PEDIDOS', { tipo: tipo, formato: formato, puertas: consolidado.puertas }, user, res);
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleReqMetalPedidosList_() {
+  const rows = readReqSheetObjects_(SH_REQ_PEDIDOS);
+  return { ok: true, items: rows.reverse() };
+}

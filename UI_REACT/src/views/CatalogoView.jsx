@@ -13,18 +13,49 @@ import {
   Sparkles,
   Check,
   X,
+  MoreVertical,
+  GitMerge,
+  Archive,
+  RotateCcw,
+  Trash2,
+  Eye,
+  EyeOff,
+  CheckCircle2,
 } from 'lucide-react';
-import { api } from '../services/api';
+import {
+  api,
+  catalogoLifecycleApi,
+  isSkuActivo,
+  getSkuEstadoCiclo,
+} from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { invalidateCatalogoCache } from '../hooks/useCatalogo';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { SkuBajaModal } from '../components/v45/SkuBajaModal';
+import { SkuMergeModal } from '../components/v45/SkuMergeModal';
 import { CATEGORIAS, UNIDADES, PROVEEDORES, FAMILIAS_PREFIJOS } from '../config/constants';
 
 export function CatalogoView() {
+  const { user } = useAuth();
+  const userRole = user?.role || 'lectura';
+  const isAdmin = userRole === 'admin';
+  const canManageLifecycle = userRole === 'admin' || userRole === 'compras';
+
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('Todas');
+  const [showInactive, setShowInactive] = useState(false);
   const [total, setTotal] = useState(0);
+
+  // SDD-015: Menú 3 puntos y modales de Ciclo de Vida
+  const [openMenuSku, setOpenMenuSku] = useState(null);
+  const [bajaModalItem, setBajaModalItem] = useState(null);
+  const [bajaModalTab, setBajaModalTab] = useState('descontinuar');
+  const [mergeModalItem, setMergeModalItem] = useState(null);
+  const [lifecycleToast, setLifecycleToast] = useState(null);
+  const [reactivatingSku, setReactivatingSku] = useState(null);
 
   // Kardex modal
   const [kardexSku, setKardexSku] = useState(null);
@@ -60,12 +91,17 @@ export function CatalogoView() {
   const [editValues, setEditValues] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const showToast = (msg) => {
+    setLifecycleToast(msg);
+    setTimeout(() => setLifecycleToast(null), 4000);
+  };
+
   const fetchCatalogo = async () => {
     setLoading(true);
     try {
-      const res = await api.getCatalogo({ pageSize: 150 });
+      const res = await api.getCatalogo({ pageSize: 500 });
       setItems(res.rows || []);
-      setTotal(res.total || 0);
+      setTotal(res.total || (res.rows || []).length);
     } catch (err) {
       console.error('Error al cargar catálogo:', err);
     } finally {
@@ -76,6 +112,32 @@ export function CatalogoView() {
   useEffect(() => {
     fetchCatalogo();
   }, []);
+
+  // Cerrar menú de 3 puntos al hacer clic fuera
+  useEffect(() => {
+    if (!openMenuSku) return;
+    const closeMenu = () => setOpenMenuSku(null);
+    window.addEventListener('click', closeMenu);
+    return () => window.removeEventListener('click', closeMenu);
+  }, [openMenuSku]);
+
+  const handleReactivarSku = async (item) => {
+    if (!isAdmin) return;
+    if (!window.confirm(`¿Reactivar el SKU ${item.sku} (${item.descripcion}) a estado ACTIVO?`)) {
+      return;
+    }
+    setReactivatingSku(item.sku);
+    try {
+      await catalogoLifecycleApi.reactivar(item.sku);
+      invalidateCatalogoCache();
+      await fetchCatalogo();
+      showToast(`✔ SKU ${item.sku} reactivado correctamente.`);
+    } catch (err) {
+      alert('No se pudo reactivar: ' + (err?.message || err));
+    } finally {
+      setReactivatingSku(null);
+    }
+  };
 
   const openKardex = async (sku) => {
     setKardexSku(sku);
@@ -267,11 +329,20 @@ export function CatalogoView() {
 
   const categories = ['Todas', ...CATEGORIAS];
 
+  const inactiveCount = items.filter((it) => !isSkuActivo(it)).length;
+
   const filteredItems = items.filter((item) => {
+    const activo = isSkuActivo(item);
+    if (!showInactive && !activo) return false;
+
+    const q = search.toLowerCase();
     const matchSearch =
-      (item.sku || '').toLowerCase().includes(search.toLowerCase()) ||
-      (item.descripcion || '').toLowerCase().includes(search.toLowerCase()) ||
-      (item.proveedor_pref || '').toLowerCase().includes(search.toLowerCase());
+      !q ||
+      (item.sku || '').toLowerCase().includes(q) ||
+      (item.descripcion || '').toLowerCase().includes(q) ||
+      (item.proveedor_pref || '').toLowerCase().includes(q) ||
+      (item.sku_anterior || '').toLowerCase().includes(q) ||
+      (item.sustituido_por || '').toLowerCase().includes(q);
     const matchCat =
       categoryFilter === 'Todas' ||
       (item.categoria || '').toLowerCase().includes(categoryFilter.toLowerCase());
@@ -280,6 +351,13 @@ export function CatalogoView() {
 
   return (
     <div className="space-y-6">
+      {lifecycleToast && (
+        <div className="fixed top-5 right-5 z-50 bg-emerald-500 text-slate-950 font-bold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 border border-emerald-400 text-xs">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{lifecycleToast}</span>
+        </div>
+      )}
+
       {/* Header and Controls */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -289,11 +367,30 @@ export function CatalogoView() {
               Catálogo Maestro Unificado
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              {total > 0 ? total : 128} SKUs · CRUD completo, edición, correlativos y Kardex en vivo
+              {total > 0 ? total : items.length} SKUs · Ciclo de vida SDD-015, bajas controladas, fusión atómica y Kardex en vivo
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowInactive((prev) => !prev)}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                showInactive
+                  ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+                  : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:bg-slate-800'
+              }`}
+              title="Mostrar u ocultar SKUs INACTIVO, DESCONTINUADO y ARCHIVADO"
+            >
+              {showInactive ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              <span>Mostrar inactivos y archivados</span>
+              {inactiveCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-950/70 font-mono text-[10px] text-amber-400">
+                  {inactiveCount}
+                </span>
+              )}
+            </button>
+
             <button
               onClick={openCreateModal}
               className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-xl shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
@@ -374,17 +471,46 @@ export function CatalogoView() {
                   const stockMinimo = Number(item.stock_minimo ?? 0);
                   const isLow = stockActual <= stockMinimo;
                   const isOut = stockActual <= 0;
+                  const activo = isSkuActivo(item);
+                  const estadoCiclo = getSkuEstadoCiclo(item);
+                  const isMerged = String(item.motivo_baja || '').toUpperCase() === 'DUPLICADO_FUSION';
+                  const isGen = /^GEN-/i.test(String(item.sku || ''));
 
                   return (
                     <tr
                       key={item.sku}
-                      className="hover:bg-slate-800/50 transition-colors group"
+                      className={`hover:bg-slate-800/50 transition-colors group ${
+                        !activo ? 'opacity-75 bg-slate-950/40' : ''
+                      }`}
                     >
                       <td className="py-3 px-4 font-mono font-bold text-amber-400 whitespace-nowrap">
-                        {item.sku}
+                        <div className="flex flex-col gap-0.5">
+                          <span className={!activo ? 'line-through text-slate-400' : ''}>
+                            {item.sku}
+                          </span>
+                          {item.sustituido_por && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCategoryFilter('Todas');
+                                setSearch(item.sustituido_por);
+                              }}
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 px-1.5 py-0.5 rounded w-fit cursor-pointer"
+                              title={`Ir al SKU sucesor ${item.sustituido_por}`}
+                            >
+                              <ArrowRight className="w-2.5 h-2.5" />
+                              {item.sustituido_por}
+                            </button>
+                          )}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-100 max-w-xs truncate" title={item.descripcion}>
-                        {item.descripcion}
+                      <td className="py-3 px-4 text-slate-100 max-w-xs" title={item.descripcion}>
+                        <div className="truncate">{item.descripcion}</div>
+                        {item.sku_anterior && (
+                          <div className="text-[10px] text-slate-500 font-mono truncate">
+                            Alias: {item.sku_anterior}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-3 text-slate-400 whitespace-nowrap">
                         <Badge variant="default">{item.categoria}</Badge>
@@ -418,7 +544,20 @@ export function CatalogoView() {
                         ${Number(item.valor_inventario || 0).toFixed(2)}
                       </td>
                       <td className="py-3 px-3 text-center">
-                        {isOut ? (
+                        {!activo ? (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
+                              estadoCiclo === 'DESCONTINUADO'
+                                ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                : estadoCiclo === 'ARCHIVADO'
+                                ? 'bg-slate-700/40 text-slate-300 border-slate-600/50'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                            }`}
+                            title={item.motivo_baja ? `Motivo: ${item.motivo_baja}` : estadoCiclo}
+                          >
+                            {estadoCiclo}
+                          </span>
+                        ) : isOut ? (
                           <Badge variant="danger">AGOTADO</Badge>
                         ) : isLow ? (
                           <Badge variant="warning">REORDEN</Badge>
@@ -427,7 +566,7 @@ export function CatalogoView() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
+                        <div className="flex items-center justify-center gap-1.5 relative">
                           {/* Edit button */}
                           <button
                             onClick={() => openEditModal(item)}
@@ -444,6 +583,115 @@ export function CatalogoView() {
                           >
                             <History className="w-3.5 h-3.5" />
                           </button>
+
+                          {/* SDD-015: Menú de Ciclo de Vida (⋮) */}
+                          {canManageLifecycle && (
+                            <div
+                              className="relative"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenMenuSku((prev) => (prev === item.sku ? null : item.sku))
+                                }
+                                className="p-1.5 text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors cursor-pointer border border-slate-700"
+                                title="Ciclo de vida del SKU (Baja / Sustitución / Fusión)"
+                              >
+                                <MoreVertical className="w-3.5 h-3.5" />
+                              </button>
+
+                              {openMenuSku === item.sku && (
+                                <div className="absolute right-0 mt-1.5 w-56 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-30 py-1.5 text-left text-xs">
+                                  {activo ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={isGen}
+                                        onClick={() => {
+                                          setOpenMenuSku(null);
+                                          setBajaModalTab('descontinuar');
+                                          setBajaModalItem(item);
+                                        }}
+                                        className="w-full px-3 py-2 hover:bg-slate-800 text-slate-200 flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                                      >
+                                        <Archive className="w-3.5 h-3.5 text-amber-400" />
+                                        <span>Dar de baja / Sustituir</span>
+                                      </button>
+
+                                      {isAdmin && (
+                                        <button
+                                          type="button"
+                                          disabled={isGen}
+                                          onClick={() => {
+                                            setOpenMenuSku(null);
+                                            setMergeModalItem(item);
+                                          }}
+                                          className="w-full px-3 py-2 hover:bg-slate-800 text-sky-300 flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                                        >
+                                          <GitMerge className="w-3.5 h-3.5 text-sky-400" />
+                                          <span>Fusionar con otro SKU</span>
+                                        </button>
+                                      )}
+
+                                      <div className="my-1 border-t border-slate-800" />
+
+                                      <button
+                                        type="button"
+                                        disabled={isGen}
+                                        onClick={() => {
+                                          setOpenMenuSku(null);
+                                          setBajaModalTab('eliminar');
+                                          setBajaModalItem(item);
+                                        }}
+                                        className="w-full px-3 py-2 hover:bg-rose-500/10 text-rose-300 flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                                        <span>Eliminar (si 0 historial)</span>
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {isAdmin && (
+                                        <button
+                                          type="button"
+                                          disabled={isMerged || reactivatingSku === item.sku}
+                                          onClick={() => {
+                                            setOpenMenuSku(null);
+                                            handleReactivarSku(item);
+                                          }}
+                                          className="w-full px-3 py-2 hover:bg-emerald-500/10 text-emerald-300 flex items-center gap-2 disabled:opacity-40 cursor-pointer"
+                                          title={
+                                            isMerged
+                                              ? 'Un SKU fusionado (DUPLICADO_FUSION) no se puede reactivar'
+                                              : 'Reactivar SKU a ACTIVO'
+                                          }
+                                        >
+                                          <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
+                                          <span>
+                                            {isMerged ? 'Fusionado (irreversible)' : 'Reactivar SKU'}
+                                          </span>
+                                        </button>
+                                      )}
+
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenMenuSku(null);
+                                          setBajaModalTab('eliminar');
+                                          setBajaModalItem(item);
+                                        }}
+                                        className="w-full px-3 py-2 hover:bg-rose-500/10 text-rose-300 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                                        <span>Verificar refs / Eliminar</span>
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -986,6 +1234,40 @@ export function CatalogoView() {
           </div>
         </form>
       </Modal>
+
+      {/* SDD-015: Modal Baja Controlada / Sustitución / Eliminación sin historial */}
+      <SkuBajaModal
+        isOpen={Boolean(bajaModalItem)}
+        onClose={() => setBajaModalItem(null)}
+        item={bajaModalItem}
+        catalogoItems={items}
+        userRole={userRole}
+        initialTab={bajaModalTab}
+        onCompleted={(_res, mode) => {
+          fetchCatalogo();
+          const msg =
+            mode === 'eliminar'
+              ? `✔ SKU ${bajaModalItem?.sku} eliminado (fila de captura limpiada).`
+              : mode === 'descontinuar'
+              ? `✔ SKU ${bajaModalItem?.sku} descontinuado con sucesor oficial.`
+              : `✔ SKU ${bajaModalItem?.sku} inactivado correctamente.`;
+          showToast(msg);
+        }}
+      />
+
+      {/* SDD-015: Modal Fusión Atómica de Duplicados (Solo admin) */}
+      <SkuMergeModal
+        isOpen={Boolean(mergeModalItem)}
+        onClose={() => setMergeModalItem(null)}
+        origenItem={mergeModalItem}
+        catalogoItems={items}
+        onMerged={(res) => {
+          fetchCatalogo();
+          showToast(
+            `✔ Fusión completada: ${res?.origen || mergeModalItem?.sku} → ${res?.destino || ''} (${res?.total_reasignado ?? 0} filas migradas).`
+          );
+        }}
+      />
     </div>
   );
 }

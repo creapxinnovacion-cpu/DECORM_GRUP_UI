@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, TrendingDown, Save, AlertCircle, Percent } from 'lucide-react';
-import { metalesPreciosApi, api } from '../../services/api';
+import { metalesPreciosApi, api, filterCatalogoByLifecycle } from '../../services/api';
 import SearchableSkuSelect from '../SearchableSkuSelect';
 
 export function MetalPrecioModal({ isOpen, onClose, initialData, onSaved }) {
@@ -23,7 +23,7 @@ export function MetalPrecioModal({ isOpen, onClose, initialData, onSaved }) {
     if (!isOpen) return;
 
     api.getCatalogo({ pageSize: 500 })
-      .then((res) => setCatalogo(res.rows || []))
+      .then((res) => setCatalogo(filterCatalogoByLifecycle(res.rows || [], { includeInactive: false })))
       .catch(() => {});
 
     if (initialData) {

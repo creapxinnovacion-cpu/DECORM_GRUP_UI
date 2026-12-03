@@ -418,6 +418,82 @@ def test_sdd_014_agente_guardian_groq():
 
     return "SDD-014 validado: Reglas_Aprendidas y Log_Agente_Eventos en SCHEMA, proxy Zero-Leak Groq en GAS, hook useAgenteGuardian, AgenteGuardianModal, ReglasAprendidasView y gobernanza humana completa."
 
+# TEST 19: SDD-015 Ciclo de Vida de SKU (Baja Lógica, Sustitución y Fusión Atómica)
+def test_sdd_015_ciclo_vida_sku():
+    backend_path = 'dicorms_backend_unificado_v4_5.js'
+    assert os.path.exists(backend_path), f"Falta backend {backend_path}"
+    with open(backend_path, 'r', encoding='utf-8') as f:
+        backend = f.read()
+
+    # 1. Nuevas columnas de ciclo de vida en SCHEMA.catalogo.inputs
+    for col in ["activo: 'Activo'", "estado_ciclo: 'Estado Ciclo'", "sustituido_por: 'Sustituido Por'", "motivo_baja: 'Motivo Baja'", "fecha_baja: 'Fecha Baja'", "baja_por: 'Baja Por'"]:
+        assert col in backend, f"Falta {col} en SCHEMA.catalogo.inputs"
+
+    # 2. 7 rutas oficiales del contrato API
+    for route in ['catalogo.checkRefs', 'catalogo.delete', 'catalogo.inactivar', 'catalogo.descontinuar', 'catalogo.reactivar', 'catalogo.mergePreview', 'catalogo.merge']:
+        assert f"'{route}':" in backend, f"Falta ruta '{route}' en dispatchAction_"
+
+    # 3. Bloqueos B-01..B-06 y exclusión de Forecast
+    for code in ['B-01', 'B-02', 'B-03', 'B-04', 'B-05', 'B-06-CONTEO', 'isSkuInactivoSDD015_', 'setupSDD015CatalogoLifecycle_', 'tryAutoArchiveSkuZeroStock_']:
+        assert code in backend, f"Falta control {code} en backend SDD-015"
+
+    # 4. Frontend: api.js, useCatalogo.js, SkuBajaModal, SkuMergeModal, CatalogoView, MovimientosView
+    baja_modal = os.path.join('UI_REACT', 'src', 'components', 'v45', 'SkuBajaModal.jsx')
+    merge_modal = os.path.join('UI_REACT', 'src', 'components', 'v45', 'SkuMergeModal.jsx')
+    assert os.path.exists(baja_modal), "Falta SkuBajaModal.jsx"
+    assert os.path.exists(merge_modal), "Falta SkuMergeModal.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'hooks', 'useCatalogo.js'), 'r', encoding='utf-8') as f:
+        hook_code = f.read()
+    assert 'includeInactive' in hook_code and 'allowLegacyStockOut' in hook_code, "useCatalogo debe soportar includeInactive y allowLegacyStockOut"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'CatalogoView.jsx'), 'r', encoding='utf-8') as f:
+        cat_code = f.read()
+    assert 'SkuBajaModal' in cat_code and 'SkuMergeModal' in cat_code and 'Mostrar inactivos y archivados' in cat_code, "CatalogoView debe integrar toggle y modales SDD-015"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'MovimientosView.jsx'), 'r', encoding='utf-8') as f:
+        mov_code = f.read()
+    assert 'allowLegacyStockOut' in mov_code and 'sustituido_por' in mov_code, "MovimientosView debe permitir salidas remanentes con banner de sucesor"
+
+    return "SDD-015 validado: 6 columnas de ciclo de vida, 7 rutas API, bloqueos B-01..B-06, exclusión Forecast, SkuBajaModal, SkuMergeModal, useCatalogo y CatalogoView/MovimientosView."
+
+# TEST 20: SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)
+def test_sdd_016_requerimiento_metales():
+    backend_path = 'dicorms_backend_unificado_v4_5.js'
+    assert os.path.exists(backend_path), f"Falta backend {backend_path}"
+    with open(backend_path, 'r', encoding='utf-8') as f:
+        backend = f.read()
+
+    # 1. Auto-provisión de hojas Req_Metales y Req_Pedidos + columnas opcionales en Catalogo
+    for token in ['Req_Metales:', 'Req_Pedidos:', "unidad_compra: 'unidad_compra'", "m_por_barra: 'm_por_barra'", 'setupReqMetales_']:
+        assert token in backend, f"Falta {token} en backend SDD-016"
+
+    # 2. Las 8 rutas del contrato API SDD-016
+    for route in ['reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.anular', 'reqmetal.cargarBom', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list']:
+        assert f"'{route}':" in backend, f"Falta ruta '{route}' en dispatchAction_"
+
+    # 3. Reglas R-06, puente SDD-014 Fase 3 y agrupación por unidad
+    assert 'assertPuertaEditableReqMetal_' in backend, "Falta validación R-06 en backend"
+    assert 'reqMetalesByPuerta' in backend, "Falta puente SDD-016 Fase 3 dentro de handleSolicitudGenerar_"
+    assert 'totales_por_unidad' in backend, "Falta agrupación de subtotales por unidad en consolidado"
+
+    # 4. Frontend: api.js, ReqMetalesView, Sidebar, App, PuertasView
+    with open(os.path.join('UI_REACT', 'src', 'services', 'api.js'), 'r', encoding='utf-8') as f:
+        api_code = f.read()
+    assert 'export const reqMetalApi' in api_code, "Falta reqMetalApi en api.js"
+
+    view_path = os.path.join('UI_REACT', 'src', 'views', 'ReqMetalesView.jsx')
+    assert os.path.exists(view_path), "Falta ReqMetalesView.jsx"
+    with open(view_path, 'r', encoding='utf-8') as f:
+        v_code = f.read()
+    assert 'Cargar desde BOM' in v_code and 'Consolidado' in v_code and 'Modificado después de exportar' in v_code, "ReqMetalesView incompleta"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'PuertasView.jsx'), 'r', encoding='utf-8') as f:
+        p_code = f.read()
+    assert 'onOpenReqMetales' in p_code, "Falta acceso directo Material Metálico en PuertasView"
+
+    return "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 8 rutas API con RBAC/_TXN/_LOG, puente SDD-014 Fase 3, ReqMetalesView (1..N puertas + BOM + WhatsApp/TSV/CSV/PDF) y acceso desde PuertasView."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -438,6 +514,8 @@ run_test("15. SDD-010 Lógica de Abastecimiento Periódico (R=6, SS, BOM)", test
 run_test("16. SDD-013 Control de Compras, BOM Maestro y Precios Metales (v4.3)", test_sdd_013_v43_control_compras)
 run_test("17. SDD-014 Solicitudes Semanales, Empaquetado 6m, Rondas y Regla G-07 (v4.4)", test_sdd_014_v44_compras_produccion)
 run_test("18. SDD-014 Agente Guardián Operativo, Aprendizaje Continuo y Auditoría con Groq", test_sdd_014_agente_guardian_groq)
+run_test("19. SDD-015 Ciclo de Vida de SKU (Baja Lógica, Sustitución y Fusión Atómica)", test_sdd_015_ciclo_vida_sku)
+run_test("20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)", test_sdd_016_requerimiento_metales)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

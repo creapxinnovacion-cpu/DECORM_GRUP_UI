@@ -14,24 +14,32 @@ import {
   RefreshCw,
   Sparkles,
   Truck,
+  Hammer,
+  ClipboardList,
+  FileText,
+  Brain,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Badge } from './Badge';
 
 export function Navbar({ activeTab, setActiveTab, onRefresh, refreshing }) {
-  const { user, logout, config } = useAuth();
+  const { user, logout } = useAuth();
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'forecast', label: 'Abastecimiento (AI)', icon: Sparkles, highlight: true },
-    { id: 'catalogo', label: 'Catálogo & Kardex', icon: Boxes },
-    { id: 'compras', label: 'Compras & DTE', icon: ShoppingCart },
     { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight },
     { id: 'instaladores', label: 'Instaladores', icon: Truck },
+    { id: 'puertas', label: 'Puertas', icon: DoorOpen },
+    { id: 'req-metales', label: 'Metales / Puerta', icon: Hammer },
+    { id: 'forecast', label: 'Abastecimiento', icon: Sparkles, highlight: true },
+    { id: 'solicitudes', label: 'Solicitudes', icon: ClipboardList },
+    { id: 'cotizaciones', label: 'Cotizaciones', icon: FileText },
+    { id: 'compras', label: 'Compras & DTE', icon: ShoppingCart },
+    { id: 'catalogo', label: 'Catálogo', icon: Boxes },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'conciliacion', label: 'Conciliación', icon: Scale },
-    { id: 'prestamos', label: 'Préstamos Equipos', icon: Wrench },
-    { id: 'puertas', label: 'Agenda Puertas', icon: DoorOpen },
+    { id: 'prestamos', label: 'Préstamos', icon: Wrench },
+    { id: 'reglas-aprendidas', label: 'Reglas IA', icon: Brain },
   ];
 
   return (
@@ -49,7 +57,7 @@ export function Navbar({ activeTab, setActiveTab, onRefresh, refreshing }) {
                   GRUPO DECORM
                 </span>
                 <span className="text-xs bg-amber-500/10 text-amber-400 font-semibold px-2 py-0.5 rounded-sm border border-amber-500/20">
-                  v3.0
+                  v4.5
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 font-medium">

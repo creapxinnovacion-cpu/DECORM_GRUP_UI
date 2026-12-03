@@ -1,7 +1,7 @@
 name: dicorms_movil
-description: "App Móvil de Bodega y Talleres - GRUPO DECORM v2.0"
+description: "App Móvil de Administración, Compras y Movimientos - GRUPO DECORM v4.5"
 publish_to: 'none'
-version: 2.0.0+1
+version: 4.5.0+5
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

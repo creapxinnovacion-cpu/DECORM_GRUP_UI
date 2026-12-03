@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
-import { api } from '../services/api';
+import { api, isSkuActivo } from '../services/api';
 import {
   TALLERES,
   PROVEEDORES,
@@ -1526,6 +1526,7 @@ export function CotizacionesView({ onNavigateCompras }) {
               ) : (() => {
                 const s = busquedaCatalogoModal.trim().toLowerCase();
                 const filtrados = catalogo.filter((c) => {
+                  if (!isSkuActivo(c)) return false;
                   const matchCat =
                     categoriaModal === 'TODAS' ||
                     String(c.categoria || '').toLowerCase() === categoriaModal.toLowerCase();

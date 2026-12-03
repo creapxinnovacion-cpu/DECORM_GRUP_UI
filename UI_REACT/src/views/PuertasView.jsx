@@ -43,7 +43,7 @@ const ESTADOS_PUERTA = [
   'Entregada',
 ];
 
-export function PuertasView() {
+export function PuertasView({ onOpenReqMetales } = {}) {
   const [loading, setLoading] = useState(true);
   const [puertas, setPuertas] = useState([]);
   const [search, setSearch] = useState('');
@@ -580,6 +580,16 @@ export function PuertasView() {
             <span className="text-[10px] text-slate-500 font-mono">
               Cant: <strong className="text-slate-200">{p.unidades || 1}</strong>
             </span>
+            {onOpenReqMetales && (
+              <button
+                type="button"
+                onClick={() => onOpenReqMetales(p.sku_puerta)}
+                className="p-1 text-teal-400 hover:text-teal-300 bg-teal-500/10 hover:bg-teal-500/20 rounded-md transition cursor-pointer border border-teal-500/30"
+                title="Material metálico de esta puerta (SDD-016)"
+              >
+                <Hammer className="w-3 h-3" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openEditModal(p)}
@@ -1319,21 +1329,39 @@ export function PuertasView() {
             </div>
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-800">
-            <button
-              type="button"
-              onClick={() => setEditingPuerta(null)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={savingEdit}
-              className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-bold shadow-lg shadow-amber-500/20 cursor-pointer"
-            >
-              {savingEdit ? 'Actualizando...' : 'Guardar Cambios en Sheets'}
-            </button>
+          <div className="pt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800">
+            {onOpenReqMetales && editingPuerta?.sku_puerta ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const skuP = editingPuerta.sku_puerta;
+                  setEditingPuerta(null);
+                  onOpenReqMetales(skuP);
+                }}
+                className="px-3.5 py-2 bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/40 rounded-xl font-bold cursor-pointer flex items-center gap-1.5"
+              >
+                <Hammer className="w-3.5 h-3.5" />
+                <span>Material Metálico (SDD-016)</span>
+              </button>
+            ) : (
+              <div />
+            )}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setEditingPuerta(null)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-bold shadow-lg shadow-amber-500/20 cursor-pointer"
+              >
+                {savingEdit ? 'Actualizando...' : 'Guardar Cambios en Sheets'}
+              </button>
+            </div>
           </div>
         </form>
       </Modal>

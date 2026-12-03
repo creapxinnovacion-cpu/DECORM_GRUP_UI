@@ -15,7 +15,12 @@ import {
   Edit2,
   Trash2,
 } from 'lucide-react';
-import { api } from '../services/api';
+import {
+  api,
+  filterCatalogoByLifecycle,
+  isSkuActivo,
+  getSkuEstadoCiclo,
+} from '../services/api';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import SearchableSkuSelect from '../components/SearchableSkuSelect';
@@ -82,7 +87,7 @@ export function MovimientosView() {
     try {
       const res = await api.getMovimientos({ pageSize: 120 });
       setMovimientos(res.rows || []);
-      const catRes = await api.getCatalogo({ pageSize: 150 });
+      const catRes = await api.getCatalogo({ pageSize: 500 });
       setCatalogoItems(catRes.rows || []);
       const pRes = await api.getPuertas({ pageSize: 50 });
       setPuertas(pRes.rows || []);
@@ -458,11 +463,39 @@ export function MovimientosView() {
               SKU del Insumo (Escribe SKU o palabra clave: lija, disco, metro...)
             </label>
             <SearchableSkuSelect
-              items={catalogoItems}
+              items={filterCatalogoByLifecycle(catalogoItems, {
+                allowLegacyStockOut: (formData.tipo || '').toLowerCase().includes('salida'),
+              })}
               value={formData.sku}
               onChange={(sku) => setFormData({ ...formData, sku })}
               required
             />
+            {(() => {
+              const sel = catalogoItems.find((c) => c.sku === formData.sku);
+              if (!sel || isSkuActivo(sel)) return null;
+              const ciclo = getSkuEstadoCiclo(sel);
+              return (
+                <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200 flex items-center justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>SKU {ciclo}</strong>
+                      {sel.sustituido_por ? ` — Sustituido por ${sel.sustituido_por}` : ''} · Quedan{' '}
+                      <strong>{sel.stock_actual ?? 0} {sel.unidad || 'u.'}</strong>, consumir saldo restante primero (compras bloqueadas).
+                    </span>
+                  </div>
+                  {sel.sustituido_por && (
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, sku: sel.sustituido_por })}
+                      className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                    >
+                      Usar {sel.sustituido_por}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -756,11 +789,34 @@ export function MovimientosView() {
               SKU del Insumo a Entregar (Escribe SKU o palabra clave)
             </label>
             <SearchableSkuSelect
-              items={catalogoItems}
+              items={filterCatalogoByLifecycle(catalogoItems, { allowLegacyStockOut: true })}
               value={puertaFormData.sku}
               onChange={(sku) => setPuertaFormData({ ...puertaFormData, sku })}
               required
             />
+            {(() => {
+              const sel = catalogoItems.find((c) => c.sku === puertaFormData.sku);
+              if (!sel || isSkuActivo(sel)) return null;
+              const ciclo = getSkuEstadoCiclo(sel);
+              return (
+                <div className="mt-2 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200 flex items-center justify-between gap-2">
+                  <span>
+                    ⚠ <strong>SKU {ciclo}</strong>
+                    {sel.sustituido_por ? ` · Sustituido por ${sel.sustituido_por}` : ''} · Quedan{' '}
+                    <strong>{sel.stock_actual ?? 0} {sel.unidad || 'u.'}</strong>, consumir primero.
+                  </span>
+                  {sel.sustituido_por && (
+                    <button
+                      type="button"
+                      onClick={() => setPuertaFormData({ ...puertaFormData, sku: sel.sustituido_por })}
+                      className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                    >
+                      Cambiar a {sel.sustituido_por}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -88,5 +88,15 @@
     "test": "18. SDD-014 Agente Guardián Operativo, Aprendizaje Continuo y Auditoría con Groq",
     "status": "PASS",
     "details": "SDD-014 validado: Reglas_Aprendidas y Log_Agente_Eventos en SCHEMA, proxy Zero-Leak Groq en GAS, hook useAgenteGuardian, AgenteGuardianModal, ReglasAprendidasView y gobernanza humana completa."
+  },
+  {
+    "test": "19. SDD-015 Ciclo de Vida de SKU (Baja Lógica, Sustitución y Fusión Atómica)",
+    "status": "PASS",
+    "details": "SDD-015 validado: 6 columnas de ciclo de vida, 7 rutas API, bloqueos B-01..B-06, exclusión Forecast, SkuBajaModal, SkuMergeModal, useCatalogo y CatalogoView/MovimientosView."
+  },
+  {
+    "test": "20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)",
+    "status": "PASS",
+    "details": "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 8 rutas API con RBAC/_TXN/_LOG, puente SDD-014 Fase 3, ReqMetalesView (1..N puertas + BOM + WhatsApp/TSV/CSV/PDF) y acceso desde PuertasView."
   }
 ]

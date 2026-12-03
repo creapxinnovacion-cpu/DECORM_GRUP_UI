@@ -47,10 +47,39 @@ export function setCurrentUser(user) {
   }
 }
 
+function isSessionExpiredError(errObj) {
+  const code = String(errObj?.code || '').toUpperCase();
+  const msg = String(errObj?.message || '');
+  return (
+    code === 'AUTH' ||
+    code === 'UNAUTHORIZED' ||
+    /sesi[oó]n ha expirado|token inv[aá]lido|debe iniciar sesi[oó]n/i.test(msg)
+  );
+}
+
+function handleServerErrorPayload(errObj, fallbackMsg) {
+  const msg = errObj?.message || fallbackMsg;
+  const err = new Error(msg);
+  err.isServerBusinessError = true;
+  err.code = errObj?.code || 'SERVER_ERROR';
+
+  if (isSessionExpiredError(errObj)) {
+    err.isSessionExpired = true;
+    setAuthToken(null);
+    setCurrentUser(null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('dicorms:session-expired', { detail: { message: msg } })
+      );
+    }
+  }
+  return err;
+}
+
 /**
  * Universal request function to Google Apps Script.
  * Uses POST with text/plain to avoid CORS preflight issues,
- * and falls back to GET if necessary.
+ * and falls back to GET ONLY on network/CORS errors (never on server business/auth errors).
  */
 export async function apiRequest(action, params = {}, options = {}) {
   const token = getAuthToken();
@@ -80,11 +109,19 @@ export async function apiRequest(action, params = {}, options = {}) {
 
     const resData = await response.json();
     if (!resData.ok) {
-      throw new Error(resData.error?.message || 'Error en la respuesta del servidor');
+      throw handleServerErrorPayload(
+        resData.error,
+        'Error en la respuesta del servidor'
+      );
     }
     return resData.data;
   } catch (postError) {
-    console.warn(`POST a ${action} falló, intentando vía GET:`, postError);
+    // No reintentar por GET si el backend respondió explícitamente con error de negocio o sesión expirada
+    if (postError?.isServerBusinessError) {
+      throw postError;
+    }
+
+    console.warn(`POST a ${action} falló por red/CORS, intentando vía GET:`, postError);
     // Fallback approach: GET with encoded parameters
     const getUrl = new URL(API_BASE_URL);
     getUrl.searchParams.set('action', action);
@@ -104,7 +141,10 @@ export async function apiRequest(action, params = {}, options = {}) {
 
     const getData = await getResponse.json();
     if (!getData.ok) {
-      throw new Error(getData.error?.message || 'Error al procesar solicitud');
+      throw handleServerErrorPayload(
+        getData.error,
+        'Error al procesar solicitud'
+      );
     }
     return getData.data;
   }
@@ -292,13 +332,26 @@ export const api = {
     return apiRequest('dashboard.get', sanitized);
   },
 
-  // Catálogo
+  // Catálogo & Ciclo de Vida SKU (SDD-015)
   getCatalogo: (params = {}) => apiRequest('catalogo.list', params),
   getArticulo: (sku) => apiRequest('catalogo.get', { sku }),
   createArticulo: (articulo) => apiRequest('catalogo.create', articulo),
   updateArticulo: (sku, changes) => apiRequest('catalogo.update', { sku, changes }),
   getNextSku: (prefijo) => apiRequest('catalogo.nextSku', { prefijo }),
   getKardex: (sku) => apiRequest('catalogo.kardex', { sku }),
+  checkSkuRefs: (sku) => apiRequest('catalogo.checkRefs', { sku }),
+  deleteSku: (sku, requestId = null) =>
+    apiRequest('catalogo.delete', { sku }, requestId),
+  inactivarSku: (payload, requestId = null) =>
+    apiRequest('catalogo.inactivar', payload, requestId),
+  descontinuarSku: (payload, requestId = null) =>
+    apiRequest('catalogo.descontinuar', payload, requestId),
+  reactivarSku: (sku, requestId = null) =>
+    apiRequest('catalogo.reactivar', { sku }, requestId),
+  mergePreviewSku: (origen, destino) =>
+    apiRequest('catalogo.mergePreview', { origen, destino }),
+  mergeSku: (payload, requestId = null) =>
+    apiRequest('catalogo.merge', payload, requestId),
 
   // Compras
   getCompras: (params = {}) => apiRequest('compras.list', params),
@@ -660,6 +713,69 @@ export const metalesPreciosApi = api.metalesPrecios;
 export const solicitudApi = api.solicitud;
 export const aprendizajeApi = api.aprendizaje;
 export const agenteApi = api.agente;
+
+// SDD-015: API y Helpers de Ciclo de Vida de SKUs
+export const catalogoLifecycleApi = {
+  checkRefs: (sku) => api.checkSkuRefs(sku),
+  delete: (sku, requestId) => api.deleteSku(sku, requestId),
+  inactivar: (payload, requestId) => api.inactivarSku(payload, requestId),
+  descontinuar: (payload, requestId) => api.descontinuarSku(payload, requestId),
+  reactivar: (sku, requestId) => api.reactivarSku(sku, requestId),
+  mergePreview: (origen, destino) => api.mergePreviewSku(origen, destino),
+  merge: (payload, requestId) => api.mergeSku(payload, requestId),
+};
+
+// SDD-016: Requerimiento de Metales por Puerta (Individual y Consolidado N Puertas)
+export const reqMetalApi = {
+  list: (puerta_id = '', incluir_anuladas = false) =>
+    apiRequest('reqmetal.list', {
+      ...(puerta_id ? { puerta_id } : {}),
+      ...(incluir_anuladas ? { incluir_anuladas: true } : {}),
+    }),
+  upsert: (puerta_id, linea, requestId = generateRequestId()) =>
+    apiRequest('reqmetal.upsert', { puerta_id, linea, requestId }, { requestId }),
+  confirmar: (req_id, confirmada) =>
+    apiRequest('reqmetal.confirmar', { req_id, confirmada }),
+  anular: (req_id) =>
+    apiRequest('reqmetal.anular', { req_id }),
+  cargarBom: (puerta_id, requestId = generateRequestId()) =>
+    apiRequest('reqmetal.cargarBom', { puerta_id, requestId }, { requestId }),
+  consolidar: (puertas) =>
+    apiRequest('reqmetal.consolidar', { puertas }),
+  exportar: (tipo, puertas, formato, requestId = generateRequestId()) =>
+    apiRequest('reqmetal.exportar', { tipo, puertas, formato, requestId }, { requestId }),
+  pedidosList: () =>
+    apiRequest('reqmetal.pedidos.list', {}),
+};
+
+export function getSkuEstadoCiclo(item) {
+  if (!item) return 'ACTIVO';
+  const ciclo = String(item.estado_ciclo || '').trim().toUpperCase();
+  if (ciclo) return ciclo;
+  const act = String(item.activo || 'SI').trim().toUpperCase();
+  return act === 'NO' || act === 'FALSE' || act === '0' ? 'INACTIVO' : 'ACTIVO';
+}
+
+export function isSkuActivo(item) {
+  if (!item) return false;
+  const act = String(item.activo || 'SI').trim().toUpperCase();
+  if (act === 'NO' || act === 'FALSE' || act === '0') return false;
+  const ciclo = getSkuEstadoCiclo(item);
+  return ciclo !== 'INACTIVO' && ciclo !== 'DESCONTINUADO' && ciclo !== 'ARCHIVADO';
+}
+
+export function filterCatalogoByLifecycle(rows = [], { includeInactive = false, allowLegacyStockOut = false } = {}) {
+  if (includeInactive) return rows;
+  return rows.filter((item) => {
+    if (isSkuActivo(item)) return true;
+    if (allowLegacyStockOut) {
+      const ciclo = getSkuEstadoCiclo(item);
+      const stock = Number(item.stock_actual || 0);
+      return (ciclo === 'DESCONTINUADO' || ciclo === 'INACTIVO') && stock > 0;
+    }
+    return false;
+  });
+}
 
 // ========================================================
 // MOTOR LOCAL RESILIENTE DE COTIZACIONES & PRECIOS PROVEEDOR

@@ -19,7 +19,12 @@ import {
   X,
   AlertCircle,
 } from 'lucide-react';
-import { api, generateRequestId, generateOperationId } from '../services/api';
+import {
+  api,
+  generateRequestId,
+  generateOperationId,
+  filterCatalogoByLifecycle,
+} from '../services/api';
 import { Modal } from '../components/Modal';
 import SearchableSkuSelect from '../components/SearchableSkuSelect';
 import ConsolidadoOperadorModal from '../components/ConsolidadoOperadorModal';
@@ -121,7 +126,7 @@ export function InstaladoresView() {
   useEffect(() => {
     fetchItems();
     api.getCatalogo({ pageSize: 500 }).then((res) => {
-      setCatalogoItems(res.rows || []);
+      setCatalogoItems(filterCatalogoByLifecycle(res.rows || [], { allowLegacyStockOut: true }));
     }).catch((e) => console.warn(e));
   }, []);
 

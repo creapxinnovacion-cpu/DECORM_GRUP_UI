@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { api, filterCatalogoByLifecycle, isSkuActivo, getSkuEstadoCiclo } from '../services/api';
 
 // Cache en memoria a nivel de sesión para evitar peticiones repetitivas a Apps Script
 let cachedCatalogo = null;
@@ -7,19 +7,36 @@ let lastFetchTime = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos de validez
 
 /**
- * Hook para obtener y reutilizar el Catálogo Maestro en modales y selectores.
- * Evita llamadas redundantes a Google Apps Script que ralentizan la apertura de modales.
+ * Invalida la caché global de catálogo (llamar tras baja, fusión, reactivación o creación).
+ */
+export function invalidateCatalogoCache() {
+  cachedCatalogo = null;
+  lastFetchTime = 0;
+}
+
+/**
+ * Hook para obtener y reutilizar el Catálogo Maestro en modales y selectores (SDD-013 & SDD-015).
+ *
+ * Opciones SDD-015:
+ *  - includeInactive (default false): oculta INACTIVO, DESCONTINUADO y ARCHIVADO en selectores de compras/cotizaciones/BOM.
+ *  - allowLegacyStockOut (default false): en salidas de taller (MovimientosView) incluye DESCONTINUADO/INACTIVO con stock > 0.
+ *  - forceRefresh (default false): fuerza lectura fresca desde Google Apps Script.
  */
 export function useCatalogo(options = {}) {
-  const { forceRefresh = false } = options;
-  const [catalogo, setCatalogo] = useState(cachedCatalogo || []);
+  const {
+    forceRefresh = false,
+    includeInactive = false,
+    allowLegacyStockOut = false,
+  } = options;
+
+  const [rawCatalogo, setRawCatalogo] = useState(cachedCatalogo || []);
   const [loading, setLoading] = useState(!cachedCatalogo);
   const [error, setError] = useState(null);
 
-  const fetchCatalogo = async (bypassCache = false) => {
+  const fetchCatalogo = useCallback(async (bypassCache = false) => {
     const now = Date.now();
-    if (!bypassCache && cachedCatalogo && (now - lastFetchTime < CACHE_TTL_MS)) {
-      setCatalogo(cachedCatalogo);
+    if (!bypassCache && cachedCatalogo && now - lastFetchTime < CACHE_TTL_MS) {
+      setRawCatalogo(cachedCatalogo);
       setLoading(false);
       return cachedCatalogo;
     }
@@ -31,7 +48,7 @@ export function useCatalogo(options = {}) {
       const rows = res?.rows || [];
       cachedCatalogo = rows;
       lastFetchTime = Date.now();
-      setCatalogo(rows);
+      setRawCatalogo(rows);
       return rows;
     } catch (err) {
       console.error('Error en useCatalogo:', err);
@@ -40,18 +57,37 @@ export function useCatalogo(options = {}) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchCatalogo(forceRefresh);
-  }, [forceRefresh]);
+  }, [forceRefresh, fetchCatalogo]);
+
+  const catalogo = useMemo(
+    () =>
+      filterCatalogoByLifecycle(rawCatalogo, {
+        includeInactive,
+        allowLegacyStockOut,
+      }),
+    [rawCatalogo, includeInactive, allowLegacyStockOut]
+  );
+
+  const findSku = useCallback(
+    (sku) =>
+      rawCatalogo.find(
+        (c) => String(c.sku || '').toUpperCase() === String(sku || '').toUpperCase()
+      ),
+    [rawCatalogo]
+  );
 
   return {
     catalogo,
+    allCatalogo: rawCatalogo,
     loading,
     error,
     refresh: () => fetchCatalogo(true),
-    // Helpers de búsqueda rápida
-    findSku: (sku) => catalogo.find((c) => String(c.sku).toUpperCase() === String(sku).toUpperCase()),
+    findSku,
+    isSkuActivo,
+    getSkuEstadoCiclo,
   };
 }

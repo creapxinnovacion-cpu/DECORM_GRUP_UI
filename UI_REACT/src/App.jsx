@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { LoginModal } from './components/LoginModal';
@@ -20,9 +20,12 @@ import { ControlErrorView } from './views/ControlErrorView';
 import { MetalesPreciosView } from './views/MetalesPreciosView';
 import { SolicitudesView } from './views/SolicitudesView';
 import { ReglasAprendidasView } from './views/ReglasAprendidasView';
+import { ReqMetalesView } from './views/ReqMetalesView';
 
 function MainLayout() {
+  const { sessionExpired, clearSessionExpired } = useAuth();
   const [activeTab, setActiveTab] = useState('movimientos'); // Acceso por defecto al taller
+  const [reqMetalesPuertaSku, setReqMetalesPuertaSku] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -71,7 +74,17 @@ function MainLayout() {
         >
           {activeTab === 'movimientos' && <MovimientosView />}
           {activeTab === 'instaladores' && <InstaladoresView />}
-          {activeTab === 'puertas' && <PuertasView />}
+          {activeTab === 'puertas' && (
+            <PuertasView
+              onOpenReqMetales={(skuPuerta) => {
+                setReqMetalesPuertaSku(skuPuerta || '');
+                setActiveTab('req-metales');
+              }}
+            />
+          )}
+          {activeTab === 'req-metales' && (
+            <ReqMetalesView initialPuertaSku={reqMetalesPuertaSku} />
+          )}
           {activeTab === 'forecast' && (
             <ForecastModuleView onNavigateRoot={(tab) => setActiveTab(tab)} />
           )}
@@ -98,8 +111,15 @@ function MainLayout() {
 
       {/* Modal de Inicio de Sesión */}
       <LoginModal
-        isOpen={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
+        isOpen={showLoginModal || sessionExpired}
+        sessionExpiredNotice={sessionExpired}
+        onClose={(loggedIn) => {
+          setShowLoginModal(false);
+          clearSessionExpired();
+          if (loggedIn) {
+            handleRefresh();
+          }
+        }}
       />
 
       {/* Modal de Cambio de Contraseñas (Exclusivo Cristian Cajul) */}

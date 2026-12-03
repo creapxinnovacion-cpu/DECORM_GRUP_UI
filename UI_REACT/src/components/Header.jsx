@@ -18,6 +18,8 @@ import {
   AlertTriangle,
   TrendingDown,
   ClipboardList,
+  Hammer,
+  Brain,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -77,6 +79,11 @@ const MODULE_META = {
     desc: 'Tablero de cancelería y herrería con arrastrar y soltar entre estados.',
     icon: DoorOpen,
   },
+  'req-metales': {
+    title: 'Requerimiento de Metales por Puerta (SDD-016)',
+    desc: 'Captura técnica por puerta, precarga BOM y consolidado multi-puerta (1 a N puertas).',
+    icon: Hammer,
+  },
   politicas: {
     title: 'Políticas de Compra por Cubeta (A/B)',
     desc: 'Reglas de compra exacta contra puerta confirmada (Cubeta A) vs consumibles mín-máx (Cubeta B).',
@@ -96,6 +103,11 @@ const MODULE_META = {
     title: 'Comparativo de Precios de Metales',
     desc: 'Precios netos sin IVA Didelco vs. Lemus para selección del proveedor más económico.',
     icon: TrendingDown,
+  },
+  'reglas-aprendidas': {
+    title: 'Agente Guardián IA & Reglas Aprendidas (SDD-014)',
+    desc: 'Gobernanza humana de reglas operativas, registro de eventos y auditoría semanal con Groq.',
+    icon: Brain,
   },
 };
 

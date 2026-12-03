@@ -3,7 +3,7 @@ import { ShieldCheck, KeyRound, User, AlertTriangle, RefreshCw, Sparkles } from 
 import { useAuth } from '../context/AuthContext';
 import { Modal } from './Modal';
 
-export function LoginModal({ isOpen, onClose }) {
+export function LoginModal({ isOpen, onClose, sessionExpiredNotice = false }) {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
@@ -16,7 +16,7 @@ export function LoginModal({ isOpen, onClose }) {
     setError(null);
     try {
       await login(username, pin);
-      onClose();
+      onClose(true);
     } catch (err) {
       setError(err.message || 'Credenciales inválidas o usuario inactivo.');
     } finally {
@@ -25,7 +25,7 @@ export function LoginModal({ isOpen, onClose }) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Acceso al Sistema Maestro DICORMS" maxWidth="max-w-md">
+    <Modal isOpen={isOpen} onClose={() => onClose(false)} title="Acceso al Sistema Maestro DICORMS" maxWidth="max-w-md">
       <div className="space-y-4">
         <div className="text-center pb-2">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-600 mx-auto flex items-center justify-center shadow-lg shadow-amber-500/20 mb-3">
@@ -36,6 +36,13 @@ export function LoginModal({ isOpen, onClose }) {
             Autenticación Segura HMAC-SHA256 con Control de Acceso por Roles (RBAC)
           </p>
         </div>
+
+        {sessionExpiredNotice && !error && (
+          <div className="p-3 bg-amber-500/10 border border-amber-500/40 rounded-xl text-xs text-amber-300 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>Tu sesión anterior expiró. Ingresa tu usuario y PIN para continuar.</span>
+          </div>
+        )}
 
         {error && (
           <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-400 flex items-center gap-2">

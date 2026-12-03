@@ -1,5 +1,6 @@
 class MovimientoModel {
   final String? id;
+  final int? rowNumber;
   final String fecha;
   final String tipo;
   final String sku;
@@ -8,9 +9,11 @@ class MovimientoModel {
   final String tallerDestino;
   final String? entregadoA;
   final String? observaciones;
+  final String? puertaSku;
 
   MovimientoModel({
     this.id,
+    this.rowNumber,
     required this.fecha,
     required this.tipo,
     required this.sku,
@@ -19,11 +22,14 @@ class MovimientoModel {
     required this.tallerDestino,
     this.entregadoA,
     this.observaciones,
+    this.puertaSku,
   });
 
   factory MovimientoModel.fromJson(Map<String, dynamic> json) {
+    final rawRow = json['_rowNumber'];
     return MovimientoModel(
       id: json['id']?.toString(),
+      rowNumber: rawRow is int ? rawRow : int.tryParse(rawRow?.toString() ?? ''),
       fecha: json['fecha']?.toString() ?? '',
       tipo: json['tipo']?.toString() ?? 'Salida',
       sku: json['sku']?.toString() ?? '',
@@ -32,6 +38,7 @@ class MovimientoModel {
       tallerDestino: json['taller_destino']?.toString() ?? '',
       entregadoA: json['entregado_a']?.toString(),
       observaciones: json['observaciones']?.toString(),
+      puertaSku: (json['puerta_sku'] ?? json['ref_id'])?.toString(),
     );
   }
 
@@ -41,7 +48,9 @@ class MovimientoModel {
         'sku': sku,
         'cantidad': cantidad,
         'taller_destino': tallerDestino,
-        'entregado_a': entregadoA,
-        'observaciones': observaciones,
+        'entregado_a': entregadoA ?? '',
+        'observaciones': observaciones ?? '',
+        if (puertaSku != null && puertaSku!.trim().isNotEmpty)
+          'puerta_sku': puertaSku!.trim(),
       };
 }

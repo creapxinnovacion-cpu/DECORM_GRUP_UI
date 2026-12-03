@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, ShieldCheck, AlertCircle, Save, Sparkles } from 'lucide-react';
-import { politicaApi, api } from '../../services/api';
+import { politicaApi, api, filterCatalogoByLifecycle } from '../../services/api';
 import SearchableSkuSelect from '../SearchableSkuSelect';
 
 export function PoliticaSkuModal({ isOpen, onClose, initialData, onSaved }) {
@@ -25,7 +25,7 @@ export function PoliticaSkuModal({ isOpen, onClose, initialData, onSaved }) {
     if (!isOpen) return;
 
     api.getCatalogo({ pageSize: 500 })
-      .then((res) => setCatalogo(res.rows || []))
+      .then((res) => setCatalogo(filterCatalogoByLifecycle(res.rows || [], { includeInactive: false })))
       .catch(() => {});
 
     if (initialData) {

@@ -15,7 +15,7 @@ import {
   Edit2,
   Trash2,
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, filterCatalogoByLifecycle } from '../services/api';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { DataGrid } from '../components/DataGrid';
@@ -63,8 +63,8 @@ export function ComprasView() {
     try {
       const res = await api.getCompras({ pageSize: 100 });
       setCompras(res.rows || []);
-      const catRes = await api.getCatalogo({ pageSize: 150 });
-      setCatalogoItems(catRes.rows || []);
+      const catRes = await api.getCatalogo({ pageSize: 500 });
+      setCatalogoItems(filterCatalogoByLifecycle(catRes.rows || [], { includeInactive: false }));
     } catch (err) {
       console.error('Error al cargar compras:', err);
     } finally {

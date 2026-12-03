@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Layers, AlertCircle, Save } from 'lucide-react';
-import { bomValidacionApi, api } from '../../services/api';
+import { bomValidacionApi, api, filterCatalogoByLifecycle } from '../../services/api';
 import SearchableSkuSelect from '../SearchableSkuSelect';
 
 export function BomValidacionModal({ isOpen, onClose, initialData, onSaved }) {
@@ -27,7 +27,7 @@ export function BomValidacionModal({ isOpen, onClose, initialData, onSaved }) {
 
     // Cargar catálogo de materiales y modelos de puertas
     api.getCatalogo({ pageSize: 500 })
-      .then((res) => setCatalogo(res.rows || []))
+      .then((res) => setCatalogo(filterCatalogoByLifecycle(res.rows || [], { includeInactive: false })))
       .catch(() => {});
 
     api.getPuertas({ pageSize: 200 })

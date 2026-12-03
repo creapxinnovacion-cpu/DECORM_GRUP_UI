@@ -54,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Text(
-                'DECORM',
+                'DECORM v4.5',
                 style: TextStyle(
                   color: Color(0xFF0F172A),
                   fontWeight: FontWeight.w900,
@@ -63,7 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            const Text('Bodega & Talleres'),
+            const Text('Admin & Bodega'),
           ],
         ),
         actions: [
@@ -197,7 +197,60 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 24),
 
                     const Text(
-                      'MÓDULOS OPERATIVOS (CRUD COMPLETO)',
+                      'ESENCIALES DE ADMINISTRACIÓN (v4.5)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                        color: DecormTheme.primaryAmber,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Esencial 1: Movimientos & Salidas (Regla G-07 + SDD-015)
+                    _buildActionTile(
+                      icon: Icons.swap_horiz_rounded,
+                      title: 'Movimientos & Salidas',
+                      subtitle: 'Salidas, devoluciones, ajustes, Regla G-07 y saldo remanente',
+                      badgeText: 'Movimientos',
+                      badgeColor: DecormTheme.primaryAmber,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const SalidasScreen()),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Esencial 2: Gestión de Compras DTE
+                    _buildActionTile(
+                      icon: Icons.shopping_cart_outlined,
+                      title: 'Gestión de Compras (DTE)',
+                      subtitle: 'Registrar compras con IVA/CCF, proveedores rápidos y total en vivo',
+                      badgeText: 'Compras',
+                      badgeColor: DecormTheme.statusSuccess,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ComprasScreen()),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Esencial 3: Catálogo Maestro & Stock
+                    _buildActionTile(
+                      icon: Icons.inventory_2_outlined,
+                      title: 'Catálogo Maestro & Stock',
+                      subtitle: 'Existencias, conteo físico, crear SKU y estado SDD-015',
+                      badgeText: '$totalSkus SKUs',
+                      badgeColor: DecormTheme.statusInfo,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ConsultaCatalogoScreen()),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+
+                    const Text(
+                      'OPERACIÓN DE TALLERES Y OBRA',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
@@ -207,21 +260,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Action 1: Salida a Taller & Historial CRUD
+                    // Taller 1: Despacho Insumos Instaladores
                     _buildActionTile(
-                      icon: Icons.local_shipping_outlined,
-                      title: 'Salidas de Insumos & Historial',
-                      subtitle: 'Registrar, editar y anular salidas a taller',
-                      badgeText: 'Salidas CRUD',
-                      badgeColor: DecormTheme.primaryAmber,
+                      icon: Icons.handyman_outlined,
+                      title: 'Despacho Insumos Instaladores',
+                      subtitle: 'Multi-insumo rápido: lijas, thinner, discos, cerraduras',
+                      badgeText: 'Multi-Lote',
+                      badgeColor: DecormTheme.statusWarning,
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const SalidasScreen()),
+                        MaterialPageRoute(builder: (_) => const InstaladoresScreen()),
                       ),
                     ),
                     const SizedBox(height: 10),
 
-                    // Action 2: Entregar Insumo a Puerta
+                    // Taller 2: Entregar Insumo a Puerta
                     _buildActionTile(
                       icon: Icons.door_sliding_outlined,
                       title: 'Entregar Insumo a Puerta',
@@ -235,11 +288,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 10),
 
-                    // Action 3: Agenda de Puertas CRUD
+                    // Taller 3: Agenda de Puertas CRUD
                     _buildActionTile(
                       icon: Icons.meeting_room_outlined,
                       title: 'Agenda de Puertas en Producción',
-                      subtitle: 'Crear, editar estado (Pendiente/Proceso/Terminada)',
+                      subtitle: 'Crear y actualizar estado de fabricación',
                       badgeText: '$puertasActivas puertas',
                       badgeColor: DecormTheme.statusInfo,
                       onTap: () => Navigator.push(
@@ -249,21 +302,21 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 10),
 
-                    // Action 4: Gestión de Compras CRUD
+                    // Taller 4: Cotizaciones Proveedores
                     _buildActionTile(
-                      icon: Icons.shopping_cart_outlined,
-                      title: 'Gestión de Compras (DTE)',
-                      subtitle: 'Registrar, editar y anular compras con IVA',
-                      badgeText: 'Compras CRUD',
-                      badgeColor: DecormTheme.statusSuccess,
+                      icon: Icons.request_quote_outlined,
+                      title: 'Cotizaciones Proveedores',
+                      subtitle: 'Crear cotizaciones, comparar precios y aprobar',
+                      badgeText: 'Cotiz.',
+                      badgeColor: DecormTheme.statusInfo,
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const ComprasScreen()),
+                        MaterialPageRoute(builder: (_) => const CotizacionesScreen()),
                       ),
                     ),
                     const SizedBox(height: 10),
 
-                    // Action 5: Préstamos de Equipos CRUD
+                    // Taller 5: Préstamos de Equipos CRUD
                     _buildActionTile(
                       icon: Icons.home_repair_service_outlined,
                       title: 'Préstamos de Herramientas (EQU)',
@@ -279,7 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 10),
 
-                    // Action 6: Conteo Físico
+                    // Taller 6: Conteo Físico
                     _buildActionTile(
                       icon: Icons.checklist_outlined,
                       title: 'Toma de Inventario Físico',
@@ -289,48 +342,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(builder: (_) => const ConteoFisicoScreen()),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Action 7: Catálogo Maestro CRUD
-                    _buildActionTile(
-                      icon: Icons.inventory_2_outlined,
-                      title: 'Catálogo Maestro & Stock',
-                      subtitle: 'Crear SKU, conteo físico a mano, existencias',
-                      badgeText: 'Catálogo CRUD',
-                      badgeColor: DecormTheme.primaryAmber,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const ConsultaCatalogoScreen()),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Action 8: Insumos a Instaladores (Multi-Insumo)
-                    _buildActionTile(
-                      icon: Icons.handyman_outlined,
-                      title: 'Despacho Insumos Instaladores',
-                      subtitle: 'Multi-insumo rápido: lijas, thinner, discos, cerraduras',
-                      badgeText: 'v4.1 Multi',
-                      badgeColor: DecormTheme.statusWarning,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const InstaladoresScreen()),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Action 9: Cotizaciones y Precios Proveedor
-                    _buildActionTile(
-                      icon: Icons.request_quote_outlined,
-                      title: 'Cotizaciones Proveedores',
-                      subtitle: 'Crear cotizaciones, comparar precios y aprobar',
-                      badgeText: 'v4.1 Cotiz.',
-                      badgeColor: DecormTheme.statusInfo,
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const CotizacionesScreen()),
                       ),
                     ),
                   ],

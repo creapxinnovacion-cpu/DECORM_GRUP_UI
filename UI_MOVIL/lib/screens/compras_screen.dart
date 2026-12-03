@@ -19,7 +19,8 @@ class _ComprasScreenState extends State<ComprasScreen> {
 
   void _mostrarDialogoNuevaCompra(BuildContext context) {
     final bodega = Provider.of<BodegaProvider>(context, listen: false);
-    final articulos = bodega.catalogo;
+    // SDD-015: Solo SKUs activos en compras nuevas (bloquea inactivos/descontinuados)
+    final articulos = bodega.catalogo.where((a) => a.isActivo).toList();
     String? selectedSku = articulos.isNotEmpty ? articulos.first.sku : null;
     final provController = TextEditingController();
     final cantController = TextEditingController(text: '1');
@@ -39,19 +40,29 @@ class _ComprasScreenState extends State<ComprasScreen> {
       builder: (ctx) {
         return StatefulBuilder(builder: (context, setModalState) {
           final selectedArt = selectedSku != null
-              ? articulos.firstWhere((a) => a.sku == selectedSku,
+              ? articulos.firstWhere(
+                  (a) => a.sku == selectedSku,
                   orElse: () => ArticuloModel(
-                      sku: selectedSku!,
-                      descripcion: '',
-                      categoria: '',
-                      unidad: '',
-                      stockInicial: 0,
-                      stockActual: 0,
-                      stockMinimo: 0,
-                      pmp: 0,
-                      valorInventario: 0,
-                      estado: ''))
+                    sku: selectedSku!,
+                    descripcion: '',
+                    categoria: '',
+                    unidad: '',
+                    stockInicial: 0,
+                    stockActual: 0,
+                    stockMinimo: 0,
+                    pmp: 0,
+                    valorInventario: 0,
+                    estado: '',
+                  ),
+                )
               : null;
+
+          final cantVal = num.tryParse(cantController.text.trim()) ?? 0;
+          final precioVal = num.tryParse(precioController.text.trim()) ?? 0;
+          final totalPagado = cantVal * precioVal;
+          final netoSinIva =
+              tipoDte == 'CCF' ? (totalPagado / 1.13) : totalPagado;
+          final iva13 = tipoDte == 'CCF' ? (totalPagado - netoSinIva) : 0;
 
           return Padding(
             padding: EdgeInsets.only(
@@ -75,22 +86,36 @@ class _ComprasScreenState extends State<ComprasScreen> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Searchable SKU Picker
+                  // Searchable SKU Picker (Solo Activos SDD-015)
                   InkWell(
                     onTap: () async {
                       final picked = await SkuPickerDialog.show(
                         context,
                         articulos: articulos,
                         initialSku: selectedSku,
+                        title: 'Seleccionar SKU Activo para Compra',
                       );
                       if (picked != null) {
-                        setModalState(() => selectedSku = picked.sku);
+                        setModalState(() {
+                          selectedSku = picked.sku;
+                          if ((num.tryParse(precioController.text.trim()) ??
+                                  0) ==
+                              0 && picked.pmp > 0) {
+                            precioController.text =
+                                picked.pmp.toStringAsFixed(2);
+                          }
+                          if (provController.text.trim().isEmpty &&
+                              picked.proveedorPref.isNotEmpty) {
+                            provController.text = picked.proveedorPref;
+                          }
+                        });
                       }
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
                       decoration: BoxDecoration(
-                        color: DecormTheme.cardDark,
+                        color: DecormTheme.backgroundDark,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: selectedSku != null
@@ -100,22 +125,31 @@ class _ComprasScreenState extends State<ComprasScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.search, color: DecormTheme.statusInfo, size: 20),
+                          const Icon(Icons.search,
+                              color: DecormTheme.statusInfo, size: 20),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              selectedArt != null && selectedArt.descripcion.isNotEmpty
+                              selectedArt != null &&
+                                      selectedArt.descripcion.isNotEmpty
                                   ? '${selectedArt.sku} — ${selectedArt.descripcion}'
-                                  : (selectedSku ?? 'Toca para buscar SKU o palabra clave...'),
+                                  : (selectedSku ??
+                                      'Toca para buscar SKU o palabra clave...'),
                               style: TextStyle(
-                                color: selectedSku != null ? Colors.white : Colors.white38,
+                                color: selectedSku != null
+                                    ? Colors.white
+                                    : Colors.white38,
                                 fontSize: 13,
-                                fontWeight: selectedSku != null ? FontWeight.w600 : FontWeight.normal,
+                                fontWeight: selectedSku != null
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
                               ),
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const Icon(Icons.arrow_drop_down, color: Colors.white54),
+                          const Icon(Icons.arrow_drop_down,
+                              color: Colors.white54),
                         ],
                       ),
                     ),
@@ -127,7 +161,9 @@ class _ComprasScreenState extends State<ComprasScreen> {
                       Expanded(
                         child: TextField(
                           controller: provController,
-                          decoration: const InputDecoration(labelText: 'Proveedor', hintText: 'FREUND / EPA / VIDRI'),
+                          decoration: const InputDecoration(
+                              labelText: 'Proveedor',
+                              hintText: 'Freund / Didelco / Lemus'),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -135,14 +171,44 @@ class _ComprasScreenState extends State<ComprasScreen> {
                         child: DropdownButtonFormField<String>(
                           initialValue: taller,
                           dropdownColor: DecormTheme.cardDark,
-                          decoration: const InputDecoration(labelText: 'Taller Destino'),
-                          items: AppConstants.talleres.map((t) {
-                            return DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontSize: 12)));
+                          decoration:
+                              const InputDecoration(labelText: 'Taller Destino'),
+                          items: AppConstants.talleres
+                              .where((t) => t != 'Sin asignar')
+                              .map((t) {
+                            return DropdownMenuItem(
+                                value: t,
+                                child: Text(t,
+                                    style: const TextStyle(fontSize: 12)));
                           }).toList(),
-                          onChanged: (val) => setModalState(() => taller = val!),
+                          onChanged: (val) =>
+                              setModalState(() => taller = val!),
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Chips rápidos de proveedores habituales
+                  SizedBox(
+                    height: 32,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: AppConstants.proveedores.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 6),
+                      itemBuilder: (c, i) {
+                        final p = AppConstants.proveedores[i];
+                        if (p == 'Por asignar') return const SizedBox.shrink();
+                        return ActionChip(
+                          label: Text(p, style: const TextStyle(fontSize: 11)),
+                          backgroundColor: DecormTheme.backgroundDark,
+                          side: const BorderSide(color: DecormTheme.cardBorder),
+                          onPressed: () {
+                            setModalState(() => provController.text = p);
+                          },
+                        );
+                      },
+                    ),
                   ),
                   const SizedBox(height: 12),
 
@@ -151,16 +217,22 @@ class _ComprasScreenState extends State<ComprasScreen> {
                       Expanded(
                         child: TextField(
                           controller: cantController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Cant. Recibida'),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          onChanged: (_) => setModalState(() {}),
+                          decoration: const InputDecoration(
+                              labelText: 'Cant. Recibida'),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextField(
                           controller: precioController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(labelText: 'Precio Unit. \$'),
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          onChanged: (_) => setModalState(() {}),
+                          decoration: const InputDecoration(
+                              labelText: 'Precio Unit. \$'),
                         ),
                       ),
                     ],
@@ -173,46 +245,134 @@ class _ComprasScreenState extends State<ComprasScreen> {
                         child: DropdownButtonFormField<String>(
                           initialValue: tipoDte,
                           dropdownColor: DecormTheme.cardDark,
-                          decoration: const InputDecoration(labelText: 'Tipo DTE'),
+                          decoration:
+                              const InputDecoration(labelText: 'Tipo DTE'),
                           items: const [
-                            DropdownMenuItem(value: 'CCF', child: Text('CCF (13% IVA)')),
-                            DropdownMenuItem(value: 'Factura', child: Text('Factura')),
-                            DropdownMenuItem(value: 'Sujeto Excluido', child: Text('Sujeto Excl.')),
+                            DropdownMenuItem(
+                                value: 'CCF', child: Text('CCF (13% IVA)')),
+                            DropdownMenuItem(
+                                value: 'Factura', child: Text('Factura')),
+                            DropdownMenuItem(
+                                value: 'Sujeto Excluido',
+                                child: Text('Sujeto Excl.')),
                           ],
-                          onChanged: (val) => setModalState(() => tipoDte = val!),
+                          onChanged: (val) =>
+                              setModalState(() => tipoDte = val!),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextField(
                           controller: dteController,
-                          decoration: const InputDecoration(labelText: 'N.° DTE / Factura'),
+                          decoration: const InputDecoration(
+                              labelText: 'N.° DTE / Factura'),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
+
+                  // Resumen Total + Desglose Fiscal en vivo
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: DecormTheme.backgroundDark,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: DecormTheme.statusSuccess.withOpacity(0.35)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tipoDte == 'CCF'
+                                  ? 'Neto: \$${netoSinIva.toStringAsFixed(2)} · IVA 13%: \$${iva13.toStringAsFixed(2)}'
+                                  : 'Total documento ($tipoDte)',
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  color: DecormTheme.textSecondary),
+                            ),
+                            const Text(
+                              'Total Compra:',
+                              style: TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          '\$${totalPagado.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: DecormTheme.statusSuccess,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
 
                   ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: DecormTheme.statusInfo),
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: DecormTheme.statusInfo),
                     onPressed: isSaving
                         ? null
                         : () async {
-                            if (selectedSku == null || provController.text.trim().isEmpty) return;
+                            if (selectedSku == null ||
+                                provController.text.trim().isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Seleccione SKU y escriba el proveedor.'),
+                                  backgroundColor: DecormTheme.statusDanger,
+                                ),
+                              );
+                              return;
+                            }
                             setModalState(() => isSaving = true);
                             try {
                               await bodega.createCompra({
-                                'fecha': DateFormat('yyyy-MM-dd').format(DateTime.now()),
+                                'fecha': DateFormat('yyyy-MM-dd')
+                                    .format(DateTime.now()),
                                 'proveedor': provController.text.trim(),
                                 'sku': selectedSku,
-                                'cant_pedida': num.tryParse(cantController.text.trim()) ?? 1,
-                                'cant_recibida': num.tryParse(cantController.text.trim()) ?? 1,
-                                'precio_unit_pagado': num.tryParse(precioController.text.trim()) ?? 0,
+                                'cant_pedida':
+                                    num.tryParse(cantController.text.trim()) ??
+                                        1,
+                                'cant_recibida':
+                                    num.tryParse(cantController.text.trim()) ??
+                                        1,
+                                'precio_unit_pagado': num.tryParse(
+                                        precioController.text.trim()) ??
+                                    0,
                                 'taller_destino': taller,
                                 'tipo_dte': tipoDte,
                                 'n_dte': dteController.text.trim(),
                               });
-                              if (ctx.mounted) Navigator.pop(ctx);
+                              if (ctx.mounted) {
+                                Navigator.pop(ctx);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        '¡Compra registrada con éxito en Sheets!'),
+                                    backgroundColor: DecormTheme.statusSuccess,
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Error: ${e.toString()}'),
+                                    backgroundColor: DecormTheme.statusDanger,
+                                    duration: const Duration(seconds: 5),
+                                  ),
+                                );
+                              }
                             } finally {
                               setModalState(() => isSaving = false);
                             }

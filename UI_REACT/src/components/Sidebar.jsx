@@ -24,6 +24,7 @@ import {
   AlertTriangle,
   ClipboardList,
   Brain,
+  Hammer,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
@@ -62,6 +63,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
         { id: 'movimientos', label: 'Movimientos', shortLabel: 'Movs', icon: ArrowLeftRight },
         { id: 'instaladores', label: 'Instaladores', shortLabel: 'Instal.', icon: Truck },
         { id: 'puertas', label: 'Puertas', shortLabel: 'Puertas', icon: DoorOpen },
+        { id: 'req-metales', label: 'Metales / Puerta', shortLabel: 'Metales', icon: Hammer },
       ],
     },
     {
@@ -264,7 +266,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
 
           {/* Versión sutil */}
           <div className="hidden xl:block pt-1 text-center text-[10px] text-slate-500 font-mono">
-            DECORM v4.1.0.0 · Clean Code
+            DECORM v4.5.0.0 · Clean Code
           </div>
         </div>
       </aside>
@@ -340,34 +342,43 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
               </button>
             </div>
 
-            {/* Cuadrícula de Módulos */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-                { id: 'cotizaciones', label: 'Cotizaciones', icon: FileText },
-                { id: 'compras', label: 'Compras & DTE', icon: ShoppingCart },
-                { id: 'catalogo', label: 'Catálogo & Kardex', icon: Boxes },
-                { id: 'conciliacion', label: 'Conciliación', icon: Scale },
-                { id: 'prestamos', label: 'Préstamos', icon: Wrench },
-              ].map((it) => {
-                const Icon = it.icon;
-                const isActive = activeTab === it.id;
+            {/* Cuadrícula completa de Módulos agrupados (sincronizada 1:1 con Sidebar) */}
+            <div className="space-y-4">
+              {groups.map((grp) => (
+                <div key={grp.title} className="space-y-2">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 px-1">
+                    {grp.title}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {grp.items.map((it) => {
+                      const Icon = it.icon;
+                      const isActive = activeTab === it.id;
 
-                return (
-                  <button
-                    key={it.id}
-                    onClick={() => handleSelectTab(it.id)}
-                    className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition cursor-pointer min-h-[48px] ${
-                      isActive
-                        ? 'border-amber-500 bg-amber-500/10 text-white font-bold'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    <Icon className="w-5 h-5 text-amber-400 shrink-0" />
-                    <span className="text-xs font-semibold">{it.label}</span>
-                  </button>
-                );
-              })}
+                      return (
+                        <button
+                          key={it.id}
+                          onClick={() => handleSelectTab(it.id)}
+                          className={`flex items-center gap-2.5 p-3 rounded-xl border text-left transition cursor-pointer min-h-[48px] ${
+                            isActive
+                              ? 'border-amber-500 bg-amber-500/10 text-white font-bold'
+                              : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 text-amber-400 shrink-0" />
+                          <span className="text-xs font-semibold truncate flex-1">
+                            {it.label}
+                          </span>
+                          {it.badge && (
+                            <span className="bg-rose-600 text-white font-black text-[9px] px-1.5 py-0.5 rounded-full">
+                              {it.badge}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Sincronización y Usuario en Móvil */}

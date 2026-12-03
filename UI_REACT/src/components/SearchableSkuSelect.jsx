@@ -185,18 +185,31 @@ export default function SearchableSkuSelect({
         label: 'Descripción Completa',
         sortable: true,
         minWidth: '280px',
-        render: (row) => (
-          <div className="space-y-0.5">
-            <div className="text-slate-100 font-medium text-xs leading-snug">
-              {highlightMatch(row.descripcion, searchTerm)}
-            </div>
-            {row.sku_anterior && (
-              <div className="text-[10px] text-slate-500 font-mono">
-                Ref. prov.: {highlightMatch(row.sku_anterior, searchTerm)}
+        render: (row) => {
+          const ciclo = String(row.estado_ciclo || '').toUpperCase();
+          const isLegacy =
+            String(row.activo || 'SI').toUpperCase() === 'NO' ||
+            ciclo === 'DESCONTINUADO' ||
+            ciclo === 'INACTIVO';
+          return (
+            <div className="space-y-0.5">
+              <div className="text-slate-100 font-medium text-xs leading-snug flex items-center gap-1.5 flex-wrap">
+                <span>{highlightMatch(row.descripcion, searchTerm)}</span>
+                {isLegacy && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap">
+                    {ciclo === 'DESCONTINUADO' ? 'Descontinuado' : 'Inactivo'} · Consumir saldo restante
+                    {row.sustituido_por ? ` → ${row.sustituido_por}` : ''}
+                  </span>
+                )}
               </div>
-            )}
-          </div>
-        ),
+              {row.sku_anterior && (
+                <div className="text-[10px] text-slate-500 font-mono">
+                  Alias / Ref. prov.: {highlightMatch(row.sku_anterior, searchTerm)}
+                </div>
+              )}
+            </div>
+          );
+        },
       },
       {
         key: 'categoria',

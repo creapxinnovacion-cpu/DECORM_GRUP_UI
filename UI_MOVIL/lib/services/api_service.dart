@@ -7,6 +7,13 @@ import '../models/prestamo_model.dart';
 import '../models/puerta_model.dart';
 import '../models/seguimiento_model.dart';
 
+class _ServerBusinessException implements Exception {
+  final String message;
+  _ServerBusinessException(this.message);
+  @override
+  String toString() => message;
+}
+
 class ApiService {
   String? _token;
 
@@ -36,11 +43,15 @@ class ApiService {
               ? decoded['data'] as Map<String, dynamic>
               : {'result': decoded['data']};
         } else {
-          throw Exception(decoded['error']?['message'] ?? 'Error del servidor');
+          throw _ServerBusinessException(
+            decoded['error']?['message']?.toString() ?? 'Error del servidor',
+          );
         }
       } else {
         throw Exception('Error HTTP: ${response.statusCode}');
       }
+    } on _ServerBusinessException {
+      rethrow;
     } catch (e) {
       final uri = Uri.parse(ApiConfig.baseUrl).replace(queryParameters: {
         'action': action,
@@ -68,7 +79,7 @@ class ApiService {
   }
 
   // Catálogo CRUD
-  Future<List<ArticuloModel>> getCatalogo({int pageSize = 150}) async {
+  Future<List<ArticuloModel>> getCatalogo({int pageSize = 500}) async {
     final res = await _call('catalogo.list', {'pageSize': pageSize});
     final rows = res['rows'] as List<dynamic>? ?? [];
     return rows.map((e) => ArticuloModel.fromJson(e as Map<String, dynamic>)).toList();
