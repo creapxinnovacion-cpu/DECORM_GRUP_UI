@@ -468,31 +468,33 @@ def test_sdd_016_requerimiento_metales():
     for token in ['Req_Metales:', 'Req_Pedidos:', "unidad_compra: 'unidad_compra'", "m_por_barra: 'm_por_barra'", 'setupReqMetales_']:
         assert token in backend, f"Falta {token} en backend SDD-016"
 
-    # 2. Las 8 rutas del contrato API SDD-016
-    for route in ['reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.anular', 'reqmetal.cargarBom', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list']:
+    # 2. Las 10 rutas del contrato API SDD-016 (incluye saveBatch y resumenGeneral)
+    for route in ['reqmetal.list', 'reqmetal.upsert', 'reqmetal.saveBatch', 'reqmetal.resumenGeneral', 'reqmetal.confirmar', 'reqmetal.anular', 'reqmetal.cargarBom', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list']:
         assert f"'{route}':" in backend, f"Falta ruta '{route}' en dispatchAction_"
 
-    # 3. Reglas R-06, puente SDD-014 Fase 3 y agrupación por unidad
+    # 3. Reglas R-06, filtro estricto de etapas de fabricación, puente SDD-014 Fase 3 y agrupación por unidad
     assert 'assertPuertaEditableReqMetal_' in backend, "Falta validación R-06 en backend"
+    assert 'REQ_METAL_ESTADOS_PERMITIDOS' in backend and 'isPuertaEnEtapaMetales_' in backend, "Falta filtro estricto Por fabricar / En proceso / En armado en backend"
     assert 'reqMetalesByPuerta' in backend, "Falta puente SDD-016 Fase 3 dentro de handleSolicitudGenerar_"
     assert 'totales_por_unidad' in backend, "Falta agrupación de subtotales por unidad en consolidado"
 
     # 4. Frontend: api.js, ReqMetalesView, Sidebar, App, PuertasView
     with open(os.path.join('UI_REACT', 'src', 'services', 'api.js'), 'r', encoding='utf-8') as f:
         api_code = f.read()
-    assert 'export const reqMetalApi' in api_code, "Falta reqMetalApi en api.js"
+    assert 'export const reqMetalApi' in api_code and 'saveBatch:' in api_code and 'resumenGeneral:' in api_code, "Falta reqMetalApi completo (saveBatch + resumenGeneral) en api.js"
 
     view_path = os.path.join('UI_REACT', 'src', 'views', 'ReqMetalesView.jsx')
     assert os.path.exists(view_path), "Falta ReqMetalesView.jsx"
     with open(view_path, 'r', encoding='utf-8') as f:
         v_code = f.read()
     assert 'Cargar desde BOM' in v_code and 'Consolidado' in v_code and 'Modificado después de exportar' in v_code, "ReqMetalesView incompleta"
+    assert 'Vista General' in v_code and 'Guardar Registro' in v_code and 'En armado' in v_code, "Faltan filtro 3 estados, Guardar Registro en lote o Vista General en ReqMetalesView"
 
     with open(os.path.join('UI_REACT', 'src', 'views', 'PuertasView.jsx'), 'r', encoding='utf-8') as f:
         p_code = f.read()
     assert 'onOpenReqMetales' in p_code, "Falta acceso directo Material Metálico en PuertasView"
 
-    return "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 8 rutas API con RBAC/_TXN/_LOG, puente SDD-014 Fase 3, ReqMetalesView (1..N puertas + BOM + WhatsApp/TSV/CSV/PDF) y acceso desde PuertasView."
+    return "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 10 rutas API (incl. saveBatch y resumenGeneral) con filtro Por fabricar/En proceso/En armado, puente SDD-014 Fase 3, ReqMetalesView (staging + Guardar Registro + Vista General + Consolidado N + WhatsApp/TSV/CSV/PDF)."
 
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")

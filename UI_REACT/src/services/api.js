@@ -725,7 +725,7 @@ export const catalogoLifecycleApi = {
   merge: (payload, requestId) => api.mergeSku(payload, requestId),
 };
 
-// SDD-016: Requerimiento de Metales por Puerta (Individual y Consolidado N Puertas)
+// SDD-016: Requerimiento de Metales por Puerta (Individual, Lote, Resumen General y Consolidado N Puertas)
 export const reqMetalApi = {
   list: (puerta_id = '', incluir_anuladas = false) =>
     apiRequest('reqmetal.list', {
@@ -734,6 +734,10 @@ export const reqMetalApi = {
     }),
   upsert: (puerta_id, linea, requestId = generateRequestId()) =>
     apiRequest('reqmetal.upsert', { puerta_id, linea, requestId }, { requestId }),
+  saveBatch: (puerta_id, lineas, requestId = generateRequestId()) =>
+    apiRequest('reqmetal.saveBatch', { puerta_id, lineas, requestId }, { requestId }),
+  resumenGeneral: (params = {}) =>
+    apiRequest('reqmetal.resumenGeneral', params),
   confirmar: (req_id, confirmada) =>
     apiRequest('reqmetal.confirmar', { req_id, confirmada }),
   anular: (req_id) =>

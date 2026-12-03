@@ -97,6 +97,6 @@
   {
     "test": "20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)",
     "status": "PASS",
-    "details": "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 8 rutas API con RBAC/_TXN/_LOG, puente SDD-014 Fase 3, ReqMetalesView (1..N puertas + BOM + WhatsApp/TSV/CSV/PDF) y acceso desde PuertasView."
+    "details": "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 10 rutas API (incl. saveBatch y resumenGeneral) con filtro Por fabricar/En proceso/En armado, puente SDD-014 Fase 3, ReqMetalesView (staging + Guardar Registro + Vista General + Consolidado N + WhatsApp/TSV/CSV/PDF)."
   }
 ]

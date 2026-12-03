@@ -778,7 +778,7 @@ const ROLE_PERMISSIONS = {
     'recepcion.registrarSolicitud', 'control.cerrarSemana', 'bom.observaciones.list', 'bom.observaciones.create', 'tolerancia.get', 'calidad.bloqueos',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
     'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
-    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.anular', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
+    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.saveBatch', 'reqmetal.resumenGeneral', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.anular', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
   ],
   bodega: [
     'auth.me', 'config.get',
@@ -797,7 +797,7 @@ const ROLE_PERMISSIONS = {
     'solicitud.list', 'solicitud.get', 'recepcion.registrarSolicitud', 'bom.observaciones.create', 'bom.observaciones.list', 'tolerancia.get',
     'agente.validar', 'agente.reglas.list', 'agente.reglas.guardar', 'agente.reglas.setEstado', 'agente.auditoria', 'agente.eventos.list',
     'validarConAgente', 'getReglas', 'guardarRegla', 'estadoRegla', 'auditoriaSemanal', 'getEventos',
-    'reqmetal.list', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
+    'reqmetal.list', 'reqmetal.resumenGeneral', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
   ],
   taller: [
     'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'dashboard.get',
@@ -805,7 +805,7 @@ const ROLE_PERMISSIONS = {
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
     'bom.observaciones.create', 'bom.observaciones.list',
     'agente.validar', 'agente.reglas.list', 'validarConAgente', 'getReglas',
-    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.consolidar',
+    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.saveBatch', 'reqmetal.resumenGeneral', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.consolidar',
   ],
   lectura: [
     'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex', 'catalogo.checkRefs',
@@ -814,7 +814,7 @@ const ROLE_PERMISSIONS = {
     'instaladores.list',
     'politica.list', 'controlError.list', 'controlError.summary', 'bomValidacion.list', 'metalesPrecios.list',
     'solicitud.list', 'solicitud.get', 'tolerancia.get', 'calidad.bloqueos', 'bom.observaciones.list',
-    'reqmetal.list', 'reqmetal.consolidar', 'reqmetal.pedidos.list',
+    'reqmetal.list', 'reqmetal.resumenGeneral', 'reqmetal.consolidar', 'reqmetal.pedidos.list',
   ],
 };
 
@@ -850,7 +850,7 @@ function doGet(e) {
         ok: true,
         data: {
           service: 'DICORMS Unified API (CRUD + ForecastService)',
-          version: '4.4.0.0',
+          version: SCRIPT_CONFIG.VERSION,
           forecast_model: FC.VERSION,
           timezone: SCRIPT_CONFIG.TIMEZONE,
           enforce_auth: PropertiesService.getScriptProperties().getProperty('ENFORCE_AUTH') === 'true',
@@ -1027,9 +1027,11 @@ function getRoutes_() {
     'catalogo.mergePreview': handleCatalogoMergePreview_,
     'catalogo.merge': handleCatalogoMerge_,
 
-    // SDD-016: Requerimiento de Metales por Puerta (Individual y Consolidado N Puertas)
+    // SDD-016: Requerimiento de Metales por Puerta (Individual, Lote, Resumen General y Consolidado N Puertas)
     'reqmetal.list': handleReqMetalList_,
     'reqmetal.upsert': handleReqMetalUpsert_,
+    'reqmetal.saveBatch': handleReqMetalSaveBatch_,
+    'reqmetal.resumenGeneral': handleReqMetalResumenGeneral_,
     'reqmetal.confirmar': handleReqMetalConfirmar_,
     'reqmetal.anular': handleReqMetalAnular_,
     'reqmetal.cargarBom': handleReqMetalCargarBom_,
@@ -1038,6 +1040,7 @@ function getRoutes_() {
     'reqmetal.pedidos.list': handleReqMetalPedidosList_,
 
     'compras.list': function (p) { return listEntity_('compras', p); },
+    'compras.get': function (p) { return getCompraByRow_(p); },
     'compras.create': function (p, u, reqId) { return createCompra_(p, u, reqId); },
     'compras.createBatch': function (p, u, reqId) { return createComprasBatch_(p, u, reqId); },
     'compras.update': function (p, u, reqId) { return updateRowByIndex_('compras', p.rowNumber, p.changes, u, reqId); },
@@ -1145,7 +1148,14 @@ const AUTO_PROVISION_SHEETS = {
   OrdenesCompra: ['OC ID', 'Fecha Emisión', 'Cot ID', 'Proveedor', 'SKU', 'Descripción', 'Cant. Pedida', 'Cant. Recibida', 'Precio Unit. Acordado', 'Total Acordado', 'Taller Destino', 'Estado', 'Usuario', 'uid', 'updated_at'],
   RecepcionesBodega: ['Recep ID', 'Fecha', 'OC ID', 'SKU', 'Cant. Recibida', 'Bodeguero', 'Notas', 'operation_id', 'uid'],
   Reglas_Aprendidas: ['id_regla', 'modulo', 'tipo', 'condicion_logica', 'mensaje_alerta', 'severidad', 'estado', 'origen', 'actualizado_en'],
-  Log_Agente_Eventos: ['modulo', 'status_agente', 'titulo', 'explicacion', 'payload_json'],
+  Log_Agente_Eventos: ['timestamp', 'modulo', 'status', 'payload_json', 'respuesta_json'],
+  Politica_SKU: ['SKU', 'Descripción', 'Cubeta', 'Proveedor Ref.', 'Clase ABC', 'Clase XYZ', 'Precio Unit. Sin IVA $', 'Días Colchón', 'Múltiplo Compra', 'Política Aplicada [Auto]', 'Estado', 'uid', 'updated_at'],
+  Control_Error_Compras: ['Semana', 'SKU', 'Descripción', 'Stock Inicial', 'Compra Sugerida', 'Comprado Real', 'Consumido Salidas', 'Stock Min Objetivo', 'Compra Ideal [Auto]', 'Error Unid [Auto]', 'Error % [Auto]', 'Costo Unit Sin IVA $', 'Costo Exceso $ [Auto]', 'Estado [Auto]', 'Ajuste Regla / Nota', 'uid'],
+  Validacion_BOM_Maestro: ['validacion_id', 'Fecha', 'Modelo Puerta', 'Tipo Puerta', 'SKU', 'Material', 'Cant. Marco', 'Cant. Hoja', 'Cant. Total [Auto]', 'Merma %', 'Confianza', 'Validado Por Maestro', 'Estado', 'Notas'],
+  Metales_Precios_Ref: ['SKU', 'Material', 'Didelco Sin IVA $', 'Lemus Sin IVA $', 'Mejor Proveedor [Auto]', 'Mejor Precio $ [Auto]', 'Ahorro $/u [Auto]', 'Últ. Fecha', 'Cód. Didelco', 'Cód. Lemus', 'Nota'],
+  Solicitudes_Cab: ['sol_id', 'fecha', 'semana_iso', 'sede', 'estado', 'creada_por', 'aprobada_por', 'confianza', 'bloqueos', 'nota', 'uid', 'updated_at'],
+  Solicitudes_Det: ['sol_id', 'linea', 'sku', 'descripcion', 'unidad', 'origen_demanda', 'cant_calculada', 'cant_solicitada', 'rango_min', 'rango_max', 'tolerancia_pct', 'puertas_ref', 'cubeta', 'stock_conciliado', 'en_transito', 'cant_recibida', 'estado_linea', 'uid'],
+  BOM_Observaciones: ['obs_id', 'modelo', 'sku', 'puerta_sku', 'cantidad_real', 'm2', 'fecha', 'valida', 'motivo_descarte'],
   Req_Metales: ['req_id', 'puerta_id', 'sku', 'material', 'cantidad', 'unidad', 'uso', 'confirmada', 'nota', 'estado', 'creado_por', 'creado_en', 'modificado_por', 'modificado_en', 'uid'],
   Req_Pedidos: ['pedido_id', 'fecha', 'tipo', 'puertas_json', 'cant_puertas', 'total_lineas', 'resumen_unidades', 'lineas_sin_confirmar', 'formato', 'generado_por', 'snapshot_json', 'uid'],
 };
@@ -1378,6 +1388,37 @@ function updateByPk_(entity, pkValue, changes, user, requestId) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function upsertByPk_(entity, pkValue, payload, user, requestId) {
+  if (!pkValue) throw appError_('VALIDATION', 'Debe especificar la llave primaria para guardar.');
+  const def = SCHEMA[entity];
+  if (!def) throw appError_('VALIDATION', 'Entidad desconocida: ' + entity);
+  const sh = getSheet_(def.sheet);
+  const cols = headerMap_(sh, def.headerRow);
+  const pkHeader = def.inputs[def.pk] || def.computed[def.pk];
+  const pkCol = cols[pkHeader];
+  const lastRow = sh.getLastRow();
+
+  let exists = false;
+  if (pkCol && lastRow >= def.firstRow) {
+    const pkVals = sh.getRange(def.firstRow, pkCol, lastRow - def.firstRow + 1, 1).getValues();
+    for (let i = 0; i < pkVals.length; i++) {
+      if (String(pkVals[i][0]).trim() === String(pkValue).trim()) {
+        exists = true;
+        break;
+      }
+    }
+  }
+
+  if (exists) {
+    const updated = updateByPk_(entity, pkValue, payload, user, requestId);
+    return Object.assign({ action: 'UPDATED' }, updated);
+  }
+  const toCreate = Object.assign({}, payload);
+  toCreate[def.pk] = pkValue;
+  const created = createRow_(entity, toCreate, user, requestId);
+  return Object.assign({ action: 'CREATED' }, created);
 }
 
 function updateRowByIndex_(entity, rowNumber, changes, user, requestId) {
@@ -1731,6 +1772,37 @@ function createCompra_(payload, user, requestId) {
   updatePmpPerpetuo_(payload.sku, cantRecibida, tax.afecta_pmp_unit);
 
   return resCompra;
+}
+
+function getCompraByRow_(params) {
+  const rowNumber = Number(params && (params.rowNumber || params.row_id || params.id));
+  const def = SCHEMA.compras;
+  const sh = getSheet_(def.sheet);
+  if (!rowNumber || rowNumber < def.firstRow || rowNumber > sh.getLastRow()) {
+    throw appError_('NOT_FOUND', 'No se encontró la compra en la fila: ' + rowNumber);
+  }
+  const cols = headerMap_(sh, def.headerRow);
+  const row = readRow_(sh, rowNumber, cols, def);
+  if (!row.sku && !row.fecha) {
+    throw appError_('NOT_FOUND', 'La fila de compra solicitada está vacía: ' + rowNumber);
+  }
+  return row;
+}
+
+function createComprasBatch_(params, user, requestId) {
+  const cabecera = (params && params.cabecera) || {};
+  const lineas = (params && (params.lineas || params.items)) || [];
+  if (!Array.isArray(lineas) || !lineas.length) {
+    throw appError_('VALIDATION', 'Debe enviar al menos una línea de compra.');
+  }
+
+  const results = [];
+  lineas.forEach(function (lin, idx) {
+    const merged = Object.assign({}, cabecera, lin);
+    const subReqId = requestId ? requestId + '_' + idx : null;
+    results.push(createCompra_(merged, user, subReqId));
+  });
+  return { count: results.length, items: results };
 }
 
 function handleComprasRegularizarDte_(params, user, requestId) {
@@ -2987,6 +3059,7 @@ function setupV4(groqApiKey) {
   const createdV44 = setupV44Sheets_();
   const createdSDD014 = setupSDD014Sheets_();
   const lifecycleSetup = setupSDD015CatalogoLifecycle_();
+  const reqMetalesSetup = setupReqMetales_();
   fcSetup_();
 
   if (groqApiKey && typeof groqApiKey === 'string' && groqApiKey.trim()) {
@@ -3005,6 +3078,7 @@ function setupV4(groqApiKey) {
     created_v44_sheets: createdV44,
     created_sdd014_sheets: createdSDD014,
     sdd015_lifecycle: lifecycleSetup,
+    sdd016_req_metales: reqMetalesSetup,
   };
 }
 
@@ -7089,6 +7163,20 @@ function handleCatalogoMerge_(params, user, requestId) {
 const SH_REQ_METALES = 'Req_Metales';
 const SH_REQ_PEDIDOS = 'Req_Pedidos';
 
+const REQ_METAL_ESTADOS_PERMITIDOS = ['POR FABRICAR', 'EN PROCESO', 'EN ARMADO', 'ARMADO'];
+
+function normalizarEstadoPuertaReq_(estado) {
+  return String(estado || '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
+function isPuertaEnEtapaMetales_(estado) {
+  return REQ_METAL_ESTADOS_PERMITIDOS.indexOf(normalizarEstadoPuertaReq_(estado)) !== -1;
+}
+
 const REQ_METALES_HEADERS = [
   'req_id', 'puerta_id', 'sku', 'material', 'cantidad', 'unidad',
   'uso', 'confirmada', 'nota', 'estado', 'creado_por', 'creado_en',
@@ -7160,10 +7248,13 @@ function recordReqTxn_(opId, modulo, payload, user, resultObj) {
 
 function assertPuertaEditableReqMetal_(puertaId, user) {
   const puerta = getByPk_('agenda_puertas', puertaId);
-  const est = String(puerta.estado || '').trim().toUpperCase();
   const role = (user && user.role) || 'lectura';
-  if ((est === 'ENTREGADA' || est === 'CANCELADA') && role !== 'admin') {
-    throw appError_('FORBIDDEN', 'R-06: La puerta ' + puertaId + ' está en estado ' + puerta.estado + '; solo el rol admin puede modificar sus metales.');
+  if (!isPuertaEnEtapaMetales_(puerta.estado) && role !== 'admin') {
+    throw appError_(
+      'FORBIDDEN',
+      'R-06: La puerta ' + puertaId + ' está en estado "' + puerta.estado +
+      '". Solo se permiten requerimientos de metales para puertas en Por fabricar, En proceso o En armado (admin puede anular esta restricción).'
+    );
   }
   return puerta;
 }
@@ -7548,4 +7639,272 @@ function handleReqMetalExportar_(params, user, requestId) {
 function handleReqMetalPedidosList_() {
   const rows = readReqSheetObjects_(SH_REQ_PEDIDOS);
   return { ok: true, items: rows.reverse() };
+}
+
+/**
+ * Guarda en lote todas las líneas de metales y especificaciones asignadas a una puerta.
+ * Operación atómica protegida por LockService + idempotencia en _TXN + auditoría en _LOG.
+ */
+function handleReqMetalSaveBatch_(params, user, requestId) {
+  const p = params || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const reqUid = String(p.requestId || p.uid || requestId || '').trim();
+    const opId = reqUid ? ('RQM-BAT-' + reqUid) : '';
+    const cached = findReqTxnCached_(opId);
+    if (cached) return cached;
+
+    const puertaId = String(p.puerta_id || '').trim();
+    const lineas = Array.isArray(p.lineas) ? p.lineas : [];
+    if (!puertaId) throw appError_('VALIDATION', 'puerta_id es obligatorio.');
+    if (!lineas.length) throw appError_('VALIDATION', 'Debe enviar al menos 1 línea de metal para guardar.');
+
+    const puerta = assertPuertaEditableReqMetal_(puertaId, user);
+
+    // Pre-validación completa antes de escribir en Google Sheets
+    const normalizadas = lineas.map(function (ln, idx) {
+      const material = String((ln && ln.material) || '').trim();
+      const cantidad = Number(ln && ln.cantidad);
+      if (!material) {
+        throw appError_('VALIDATION', 'Línea #' + (idx + 1) + ': el material es obligatorio.');
+      }
+      if (!(cantidad > 0)) {
+        throw appError_('VALIDATION', 'Línea #' + (idx + 1) + ' (' + material + '): la cantidad debe ser mayor a 0.');
+      }
+      const sku = String((ln && ln.sku) || 'NUEVO').trim().toUpperCase();
+      const unidad = String((ln && ln.unidad) || 'barra 6 m').trim();
+      const uso = String((ln && ln.uso) || 'Marco').trim();
+      const confirmada = (ln && (ln.confirmada === true || String(ln.confirmada || '').trim().toUpperCase() === 'SI')) ? 'SI' : 'NO';
+      const nota = String((ln && ln.nota) || '').trim();
+      const reqId = String((ln && ln.req_id) || '').trim();
+      return {
+        req_id: reqId,
+        sku: sku,
+        material: material,
+        cantidad: Math.round(cantidad * 100) / 100,
+        unidad: unidad,
+        uso: uso,
+        confirmada: confirmada,
+        nota: nota,
+      };
+    });
+
+    const sh = getSheet_(SH_REQ_METALES);
+    const existentes = readReqSheetObjects_(SH_REQ_METALES);
+    const mapExistentes = {};
+    existentes.forEach(function (r) {
+      mapExistentes[String(r.req_id || '').trim()] = r;
+    });
+
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+    const toAppend = [];
+    const reqIds = [];
+    let creadas = 0;
+    let actualizadas = 0;
+
+    normalizadas.forEach(function (item, idx) {
+      const ex = item.req_id ? mapExistentes[item.req_id] : null;
+      if (ex) {
+        const updatedRow = [
+          ex.req_id,
+          puertaId,
+          item.sku,
+          item.material,
+          item.cantidad,
+          item.unidad,
+          item.uso,
+          item.confirmada,
+          item.nota,
+          'Activa',
+          ex.creado_por || username,
+          ex.creado_en || nowIso,
+          username,
+          nowIso,
+          reqUid ? (reqUid + ':' + idx) : (ex.uid || ''),
+        ];
+        sh.getRange(ex._row, 1, 1, REQ_METALES_HEADERS.length).setValues([updatedRow]);
+        reqIds.push(ex.req_id);
+        actualizadas++;
+      } else {
+        const seq = nextCorrelative_('RQM', 'RQM-26', 4);
+        const newId = seq.formatted;
+        toAppend.push([
+          newId,
+          puertaId,
+          item.sku,
+          item.material,
+          item.cantidad,
+          item.unidad,
+          item.uso,
+          item.confirmada,
+          item.nota,
+          'Activa',
+          username,
+          nowIso,
+          username,
+          nowIso,
+          reqUid ? (reqUid + ':' + idx) : '',
+        ]);
+        reqIds.push(newId);
+        creadas++;
+      }
+    });
+
+    if (toAppend.length > 0) {
+      sh.getRange(sh.getLastRow() + 1, 1, toAppend.length, REQ_METALES_HEADERS.length).setValues(toAppend);
+    }
+
+    logAudit_(user, 'SAVE_BATCH', SH_REQ_METALES, puertaId, null, {
+      puerta_id: puertaId,
+      estado_puerta: puerta.estado,
+      creadas: creadas,
+      actualizadas: actualizadas,
+      req_ids: reqIds,
+    });
+
+    touchVersion('reqmetales');
+
+    const res = {
+      ok: true,
+      puerta_id: puertaId,
+      guardadas: reqIds.length,
+      creadas: creadas,
+      actualizadas: actualizadas,
+      req_ids: reqIds,
+    };
+    recordReqTxn_(opId, 'REQ_METALES_BATCH', { puertaId: puertaId, count: reqIds.length }, user, res);
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Vista General de Puertas y Metales Requeridos (reqmetal.resumenGeneral)
+ * Cruza AgendaDePuertas (filtrada por defecto a Por fabricar, En proceso y En armado)
+ * con las líneas activas en Req_Metales y última exportación en Req_Pedidos.
+ */
+function handleReqMetalResumenGeneral_(params) {
+  const p = params || {};
+  const soloEtapaFab = p.solo_etapa_fabricacion !== false;
+  const filtroTaller = String(p.taller || '').trim();
+  const filtroEstado = String(p.estado || '').trim();
+  const soloConMetales = Boolean(p.solo_con_metales);
+
+  const puertasRes = listEntity_('agenda_puertas', { pageSize: 5000 });
+  const puertasAll = (puertasRes && puertasRes.rows) || [];
+
+  const reqData = handleReqMetalList_({ incluir_anuladas: false });
+  const lineasActivas = reqData.items || [];
+  const ultimaExport = reqData.ultima_exportacion_por_puerta || {};
+
+  const lineasPorPuerta = {};
+  lineasActivas.forEach(function (l) {
+    const pid = String(l.puerta_id || '').trim();
+    if (!pid) return;
+    if (!lineasPorPuerta[pid]) lineasPorPuerta[pid] = [];
+    lineasPorPuerta[pid].push({
+      req_id: l.req_id,
+      sku: l.sku,
+      material: l.material,
+      cantidad: Number(l.cantidad || 0),
+      unidad: l.unidad || 'barra 6 m',
+      uso: l.uso || 'Marco',
+      confirmada: String(l.confirmada || '').trim().toUpperCase() === 'SI' ? 'SI' : 'NO',
+      nota: l.nota || '',
+      modificado_por: l.modificado_por || '',
+      modificado_en: l.modificado_en instanceof Date ? l.modificado_en.toISOString() : String(l.modificado_en || ''),
+    });
+  });
+
+  const totalesGlobalesUnidad = {};
+  const porEstado = {
+    'Por fabricar': 0,
+    'En proceso': 0,
+    'En armado': 0,
+  };
+  let conMetales = 0;
+  let sinMetales = 0;
+  let totalLineas = 0;
+  let lineasPendientes = 0;
+
+  const resultado = [];
+  puertasAll.forEach(function (puerta) {
+    const pid = String(puerta.sku_puerta || '').trim();
+    if (!pid) return;
+
+    if (soloEtapaFab && !isPuertaEnEtapaMetales_(puerta.estado)) return;
+    if (filtroTaller && filtroTaller !== 'TODOS' && String(puerta.taller || '').trim() !== filtroTaller) return;
+    if (filtroEstado && filtroEstado !== 'TODOS' && normalizarEstadoPuertaReq_(puerta.estado) !== normalizarEstadoPuertaReq_(filtroEstado)) return;
+
+    const lns = lineasPorPuerta[pid] || [];
+    if (soloConMetales && lns.length === 0) return;
+
+    const resumenUnidad = {};
+    let pend = 0;
+    let conf = 0;
+    lns.forEach(function (l) {
+      const u = String(l.unidad || 'unidad').trim();
+      resumenUnidad[u] = Math.round(((resumenUnidad[u] || 0) + l.cantidad) * 100) / 100;
+      totalesGlobalesUnidad[u] = Math.round(((totalesGlobalesUnidad[u] || 0) + l.cantidad) * 100) / 100;
+      if (l.confirmada === 'SI') conf++;
+      else pend++;
+    });
+
+    const resumenTexto = Object.keys(resumenUnidad)
+      .map(function (u) { return resumenUnidad[u] + ' ' + u; })
+      .join(' · ');
+
+    const lastExp = ultimaExport[pid] || '';
+    const modPostExport = Boolean(lastExp && lns.some(function (l) {
+      return String(l.modificado_en || '') > String(lastExp);
+    }));
+
+    const normEst = normalizarEstadoPuertaReq_(puerta.estado);
+    if (normEst === 'POR FABRICAR') porEstado['Por fabricar']++;
+    else if (normEst === 'EN PROCESO') porEstado['En proceso']++;
+    else if (normEst === 'EN ARMADO' || normEst === 'ARMADO') porEstado['En armado']++;
+
+    if (lns.length > 0) conMetales++;
+    else sinMetales++;
+    totalLineas += lns.length;
+    lineasPendientes += pend;
+
+    resultado.push({
+      puerta_id: pid,
+      cliente: puerta.cliente || '',
+      modelo: puerta.modelo || '',
+      taller: puerta.taller || '',
+      estado: puerta.estado || '',
+      medidas: puerta.medidas || '',
+      color: puerta.color || '',
+      dia_entrega: puerta.dia_entrega || '',
+      unidades: Number(puerta.unidades || 1),
+      lineas: lns,
+      total_lineas: lns.length,
+      confirmadas: conf,
+      pendientes_confirmar: pend,
+      resumen_unidades: resumenUnidad,
+      resumen_unidades_texto: resumenTexto || 'Sin metales asignados',
+      ultima_exportacion: lastExp,
+      modificado_post_export: modPostExport,
+    });
+  });
+
+  return {
+    ok: true,
+    puertas: resultado,
+    kpis: {
+      total_puertas: resultado.length,
+      con_metales: conMetales,
+      sin_metales: sinMetales,
+      total_lineas: totalLineas,
+      lineas_pendientes: lineasPendientes,
+      por_estado: porEstado,
+    },
+    totales_globales_por_unidad: totalesGlobalesUnidad,
+    ultima_exportacion_por_puerta: ultimaExport,
+  };
 }
