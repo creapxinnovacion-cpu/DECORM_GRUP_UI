@@ -28,10 +28,18 @@ import {
   CheckCircle2,
   Radio,
 } from 'lucide-react';
-import { api, getVersions } from '../services/api';
+import { api, puertasAjustesApi, getVersions } from '../services/api';
 import { useSmartPolling } from '../hooks/useSmartPolling';
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
+import { PuertaMedidasReportCard } from '../components/PuertaMedidasReportCard';
+import { AjustesMedidasPuertaModal } from '../components/AjustesMedidasPuertaModal';
+import {
+  loadAjustesMedidasLocal,
+  saveAjustesMedidasLocal,
+  calcularInformeMedidasPuerta,
+  parseTienePiso,
+} from '../utils/medidasPuerta';
 import { TALLERES } from '../config/constants';
 
 const ESTADOS_PUERTA = [
@@ -74,6 +82,11 @@ export function PuertasView({ onOpenReqMetales } = {}) {
   // Tarjetas expandidas (acordeón dropdown)
   const [expandedCards, setExpandedCards] = useState({});
 
+  // Modal Ajustes de Medidas (Parámetros de descuento: piso y grosor de tubo)
+  const [ajustesMedidas, setAjustesMedidas] = useState(() => loadAjustesMedidasLocal());
+  const [showAjustesModal, setShowAjustesModal] = useState(false);
+  const [savingAjustes, setSavingAjustes] = useState(false);
+
   // Modal Nueva Puerta (Create)
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,6 +99,7 @@ export function PuertasView({ onOpenReqMetales } = {}) {
     unidades: 1,
     estado: 'Por fabricar',
     medidas: '2.15 x 1.50 m',
+    tiene_piso: true,
     color: 'Negro mate',
     vidrio: 'Nevado',
     cerradura: 'WADFOW manillón',
@@ -134,7 +148,34 @@ export function PuertasView({ onOpenReqMetales } = {}) {
 
   useEffect(() => {
     fetchPuertas();
+    puertasAjustesApi
+      .get()
+      .then((res) => {
+        if (res?.parametros) {
+          setAjustesMedidas(saveAjustesMedidasLocal(res.parametros));
+        }
+      })
+      .catch(() => {});
   }, [fetchPuertas]);
+
+  const handleSaveAjustesMedidas = async (nuevosParams) => {
+    setSavingAjustes(true);
+    try {
+      const res = await puertasAjustesApi.save(nuevosParams);
+      const saved = saveAjustesMedidasLocal(res?.parametros || nuevosParams);
+      setAjustesMedidas(saved);
+      setShowAjustesModal(false);
+      showToast(
+        res?.localFallback
+          ? '✔ Parámetros guardados localmente (publica GAS v4.6 para sincronizar entre talleres).'
+          : '✔ Parámetros de medidas guardados en Google Sheets (Config_Medidas_Puerta).'
+      );
+    } catch (err) {
+      alert('Error al guardar parámetros de medidas: ' + err.message);
+    } finally {
+      setSavingAjustes(false);
+    }
+  };
 
   // Persistir SKUs archivados del sprint en localStorage
   useEffect(() => {
@@ -246,10 +287,20 @@ export function PuertasView({ onOpenReqMetales } = {}) {
     }
     setSaving(true);
     try {
-      await api.createPuerta(formData);
+      const inf = calcularInformeMedidasPuerta(
+        formData.medidas,
+        formData.tiene_piso,
+        ajustesMedidas
+      );
+      const payload = {
+        ...formData,
+        tiene_piso: formData.tiene_piso ? 'SI' : 'NO',
+        medidas_fabricacion: inf.valido ? inf.salida.medidas_fabricacion : '',
+      };
+      await api.createPuerta(payload);
       setShowModal(false);
       fetchPuertas();
-      alert(`Puerta ${formData.sku_puerta} registrada exitosamente.`);
+      showToast(`✔ Puerta ${formData.sku_puerta} registrada en Agenda de Producción.`);
     } catch (err) {
       alert('Error al registrar puerta: ' + err.message);
     } finally {
@@ -268,6 +319,7 @@ export function PuertasView({ onOpenReqMetales } = {}) {
       unidades: p.unidades ?? 1,
       dia_entrega: p.dia_entrega || 'Martes',
       medidas: p.medidas || '',
+      tiene_piso: parseTienePiso(p.tiene_piso),
       color: p.color || '',
       vidrio: p.vidrio || 'No',
       cerradura: p.cerradura || '',
@@ -283,7 +335,17 @@ export function PuertasView({ onOpenReqMetales } = {}) {
     if (!editingPuerta?.sku_puerta) return;
     setSavingEdit(true);
     try {
-      await api.updatePuerta(editingPuerta.sku_puerta, editFormData);
+      const inf = calcularInformeMedidasPuerta(
+        editFormData.medidas,
+        editFormData.tiene_piso,
+        ajustesMedidas
+      );
+      const payload = {
+        ...editFormData,
+        tiene_piso: editFormData.tiene_piso ? 'SI' : 'NO',
+        medidas_fabricacion: inf.valido ? inf.salida.medidas_fabricacion : '',
+      };
+      await api.updatePuerta(editingPuerta.sku_puerta, payload);
       
       // Si se editó el estado o datos de una puerta archivada, desarchivarla si el usuario cambió el estado
       if (editFormData.estado && editFormData.estado.toLowerCase() !== 'entregada') {
@@ -512,6 +574,41 @@ export function PuertasView({ onOpenReqMetales } = {}) {
           {/* Acordeón de Detalles Técnicos */}
           {isExpanded && (
             <div className="mt-2.5 p-2.5 bg-slate-950 rounded-xl border border-slate-800/90 space-y-1.5 text-[11px] animate-in fade-in duration-150">
+              {(() => {
+                const infCard = calcularInformeMedidasPuerta(
+                  p.medidas,
+                  p.tiene_piso,
+                  ajustesMedidas
+                );
+                if (!infCard.valido) return null;
+                return (
+                  <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[10px] space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-emerald-300 uppercase">
+                        Queda (Fabricación)
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded font-bold border ${
+                          infCard.tiene_piso
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        }`}
+                      >
+                        {infCard.tiene_piso
+                          ? `Con piso (-${infCard.descuentos.alto_cm} cm)`
+                          : `Sin piso (-${infCard.descuentos.alto_cm} cm)`}
+                      </span>
+                    </div>
+                    <div className="font-mono font-black text-emerald-200">
+                      Alto {infCard.salida.alto_cm} cm × Ancho {infCard.salida.ancho_cm} cm
+                      <span className="text-emerald-400/75 font-normal">
+                        {' '}
+                        (Tubo -{infCard.descuentos.ancho_cm} cm)
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="grid grid-cols-2 gap-1.5 text-[10px]">
                 <div>
                   <span className="text-slate-500 block">Vidrio:</span>
@@ -691,6 +788,16 @@ export function PuertasView({ onOpenReqMetales } = {}) {
               <span className={`w-2 h-2 rounded-full ${isPollingSyncing ? 'bg-amber-400 animate-ping' : 'bg-emerald-400'}`} />
               <span className="hidden sm:inline">{isPollingSyncing ? 'Sincronizando...' : 'En vivo (Talleres)'}</span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAjustesModal(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
+              title="Configurar descuentos de alto (con/sin piso) y ancho de tubo"
+            >
+              <Sliders className="w-4 h-4 text-amber-400" />
+              <span>Ajustes de Medidas</span>
+            </button>
 
             <button
               onClick={() => setShowModal(true)}
@@ -1021,6 +1128,24 @@ export function PuertasView({ onOpenReqMetales } = {}) {
             </div>
           </div>
 
+          {/* Check de Piso + Informe en tiempo real: Cómo entra → Cómo queda */}
+          <PuertaMedidasReportCard
+            medidas={formData.medidas}
+            tienePiso={formData.tiene_piso}
+            onChangeTienePiso={(val) => setFormData({ ...formData, tiene_piso: val })}
+            ajustes={ajustesMedidas}
+            onOpenAjustes={() => setShowAjustesModal(true)}
+            onCopySuccess={(msg) => showToast(msg)}
+            onInjectIntoNotas={(inf) =>
+              setFormData((prev) => ({
+                ...prev,
+                notas_tecnicas: prev.notas_tecnicas
+                  ? `${prev.notas_tecnicas}\n${inf.informe_texto}`
+                  : inf.informe_texto,
+              }))
+            }
+          />
+
           {/* Datalists de Vidrio y Platina */}
           <datalist id="vidrio-options">
             <option value="Nevado" />
@@ -1284,6 +1409,24 @@ export function PuertasView({ onOpenReqMetales } = {}) {
               </div>
             </div>
 
+            {/* Check de Piso + Informe en tiempo real en modal de edición */}
+            <PuertaMedidasReportCard
+              medidas={editFormData.medidas}
+              tienePiso={editFormData.tiene_piso}
+              onChangeTienePiso={(val) => setEditFormData({ ...editFormData, tiene_piso: val })}
+              ajustes={ajustesMedidas}
+              onOpenAjustes={() => setShowAjustesModal(true)}
+              onCopySuccess={(msg) => showToast(msg)}
+              onInjectIntoNotas={(inf) =>
+                setEditFormData((prev) => ({
+                  ...prev,
+                  notas_tecnicas: prev.notas_tecnicas
+                    ? `${prev.notas_tecnicas}\n${inf.informe_texto}`
+                    : inf.informe_texto,
+                }))
+              }
+            />
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Cerradura</label>
@@ -1428,6 +1571,15 @@ export function PuertasView({ onOpenReqMetales } = {}) {
           </div>
         </div>
       </Modal>
+
+      {/* Modal Espacio de Ajustes de Parámetros de Medidas */}
+      <AjustesMedidasPuertaModal
+        isOpen={showAjustesModal}
+        onClose={() => setShowAjustesModal(false)}
+        ajustes={ajustesMedidas}
+        onSave={handleSaveAjustesMedidas}
+        saving={savingAjustes}
+      />
     </div>
   );
 }

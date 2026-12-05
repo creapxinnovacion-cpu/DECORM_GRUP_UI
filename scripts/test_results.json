@@ -98,5 +98,10 @@
     "test": "20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)",
     "status": "PASS",
     "details": "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 10 rutas API (incl. saveBatch y resumenGeneral) con filtro Por fabricar/En proceso/En armado, puente SDD-014 Fase 3, ReqMetalesView (staging + Guardar Registro + Vista General + Consolidado N + WhatsApp/TSV/CSV/PDF)."
+  },
+  {
+    "test": "21. v4.6 Ajustes Medidas Puerta (Piso 6.5/7.0 cm, Tubo 11.5 cm) + Maestro Herrero IA",
+    "status": "PASS",
+    "details": "v4.6 validado: Config_Medidas_Puerta (6.5/7.0/11.5 cm), check Tiene Piso + informe Entra vs Queda en PuertasView, Agente_Habilidades + Maestro Herrero IA en ReglasAprendidasView y backend v4.6 unificado con SDD-016."
   }
 ]

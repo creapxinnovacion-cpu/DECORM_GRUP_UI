@@ -700,6 +700,55 @@ export const api = {
         return getLocalEventos(params);
       }
     },
+    getHabilidades: async (params = {}) => {
+      try {
+        return await apiRequest('agente.habilidades.list', params);
+      } catch (err) {
+        console.warn('Backend remoto sin agente.habilidades.list, usando caché local:', err);
+        const raw = localStorage.getItem('dicorms_agente_habilidades_v46');
+        const list = raw ? JSON.parse(raw) : [
+          {
+            id_skill: 'SKL-001',
+            nombre: 'Experto en construcción de puertas metálicas',
+            modulo: 'PUERTAS',
+            descripcion: 'Maestro herrero calibrado con modelos, materiales y descuentos de Grupo Decorm.',
+            contenido_prompt: 'Eres Maestro Herrero de Grupo Decorm (El Salvador). Aplica descuentos de piso (con piso -6.5 cm, sin piso -7.0 cm), ancho de tubo (-11.5 cm), RGL-006..RGL-014, barras de 6.0 m y cálculo de lámina 7.85 x espesor_mm.',
+            prioridad: 10,
+            estado: 'ACTIVA',
+            origen: 'SEED_LOCAL',
+            actualizado_en: new Date().toISOString(),
+          },
+        ];
+        return { ok: true, habilidades: list, total: list.length, activas: list.filter((s) => s.estado === 'ACTIVA').length, localFallback: true };
+      }
+    },
+    guardarHabilidad: async (habilidad, requestId = generateRequestId()) => {
+      try {
+        return await apiRequest('agente.habilidades.guardar', habilidad, { requestId });
+      } catch (err) {
+        const raw = localStorage.getItem('dicorms_agente_habilidades_v46');
+        const list = raw ? JSON.parse(raw) : [];
+        const id = habilidad.id_skill || `SKL-${String(list.length + 1).padStart(3, '0')}`;
+        const saved = { ...habilidad, id_skill: id, estado: (habilidad.estado || 'ACTIVA').toUpperCase(), actualizado_en: new Date().toISOString() };
+        const next = list.some((s) => s.id_skill === id) ? list.map((s) => (s.id_skill === id ? saved : s)) : [...list, saved];
+        localStorage.setItem('dicorms_agente_habilidades_v46', JSON.stringify(next));
+        return { ok: true, habilidad: saved, localFallback: true };
+      }
+    },
+    setEstadoHabilidad: async (id_skill, estado, requestId = generateRequestId()) => {
+      try {
+        return await apiRequest('agente.habilidades.setEstado', { id_skill, estado }, { requestId });
+      } catch (err) {
+        const raw = localStorage.getItem('dicorms_agente_habilidades_v46');
+        const list = raw ? JSON.parse(raw) : [];
+        const next = list.map((s) => (s.id_skill === id_skill ? { ...s, estado, actualizado_en: new Date().toISOString() } : s));
+        localStorage.setItem('dicorms_agente_habilidades_v46', JSON.stringify(next));
+        return { ok: true, id_skill, estado, localFallback: true };
+      }
+    },
+    consultarMaestroHerrero: async (payload, requestId = generateRequestId()) => {
+      return await apiRequest('agente.consultar', payload, { requestId });
+    },
   },
 };
 
@@ -750,6 +799,54 @@ export const reqMetalApi = {
     apiRequest('reqmetal.exportar', { tipo, puertas, formato, requestId }, { requestId }),
   pedidosList: () =>
     apiRequest('reqmetal.pedidos.list', {}),
+};
+
+// v4.6: Parámetros Configurables de Descuento Dimensional & Check de Piso para Puertas
+export const puertasAjustesApi = {
+  get: async () => {
+    try {
+      const res = await apiRequest('puertas.ajustes.get', {});
+      if (res?.parametros) {
+        try {
+          localStorage.setItem('dicorms_ajustes_medidas_puerta_v46', JSON.stringify(res.parametros));
+        } catch {}
+      }
+      return res;
+    } catch (err) {
+      const raw = localStorage.getItem('dicorms_ajustes_medidas_puerta_v46');
+      const fallback = raw
+        ? JSON.parse(raw)
+        : {
+            descuento_alto_con_piso_cm: 6.5,
+            descuento_alto_sin_piso_cm: 7.0,
+            descuento_ancho_tubo_cm: 11.5,
+            holgura_extra_alto_cm: 0,
+            holgura_extra_ancho_cm: 0,
+            largo_barra_m: 6.0,
+          };
+      return { ok: true, parametros: fallback, localFallback: true };
+    }
+  },
+  save: async (parametros, requestId = generateRequestId()) => {
+    try {
+      localStorage.setItem('dicorms_ajustes_medidas_puerta_v46', JSON.stringify(parametros));
+    } catch {}
+    try {
+      return await apiRequest('puertas.ajustes.save', { parametros }, { requestId });
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (msg.includes('ACTION_NOT_FOUND') || msg.includes('no existe')) {
+        return { ok: true, parametros, localFallback: true };
+      }
+      throw err;
+    }
+  },
+  calcularMedidas: (medidas, tiene_piso, parametros = null) =>
+    apiRequest('puertas.calcularMedidas', {
+      medidas,
+      tiene_piso,
+      ...(parametros ? { parametros } : {}),
+    }),
 };
 
 export function getSkuEstadoCiclo(item) {

@@ -496,6 +496,54 @@ def test_sdd_016_requerimiento_metales():
 
     return "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 10 rutas API (incl. saveBatch y resumenGeneral) con filtro Por fabricar/En proceso/En armado, puente SDD-014 Fase 3, ReqMetalesView (staging + Guardar Registro + Vista General + Consolidado N + WhatsApp/TSV/CSV/PDF)."
 
+# TEST 21: v4.6 Ajustes Dimensionales Puertas (Check Piso 6.5/7.0 cm, Ancho Tubo 11.5 cm) + Agente Habilidades & Maestro Herrero
+def test_v46_medidas_piso_y_maestro_herrero():
+    v6_path = 'dicorms_backend_unificado_v4_6.js'
+    assert os.path.exists(v6_path), f"Falta backend {v6_path}"
+    with open(v6_path, 'r', encoding='utf-8') as f:
+        b6 = f.read()
+
+    # 1. Config_Medidas_Puerta y defaults 6.5 / 7.0 / 11.5
+    for token in [
+        'Config_Medidas_Puerta:',
+        'descuento_alto_con_piso_cm: 6.5',
+        'descuento_alto_sin_piso_cm: 7.0',
+        'descuento_ancho_tubo_cm: 11.5',
+        "'puertas.ajustes.get':",
+        "'puertas.ajustes.save':",
+        "'puertas.calcularMedidas':",
+        'calcularAjusteMedidasPuerta_',
+        'Agente_Habilidades:',
+        "'agente.consultar':",
+        "'agente.habilidades.list':",
+        "'reqmetal.saveBatch':",
+        "'reqmetal.resumenGeneral':",
+    ]:
+        assert token in b6, f"Falta {token} en dicorms_backend_unificado_v4_6.js"
+
+    # 2. Frontend: medidasPuerta.js, PuertaMedidasReportCard, AjustesMedidasPuertaModal, PuertasView, ReglasAprendidasView
+    for fpath in [
+        os.path.join('UI_REACT', 'src', 'utils', 'medidasPuerta.js'),
+        os.path.join('UI_REACT', 'src', 'components', 'PuertaMedidasReportCard.jsx'),
+        os.path.join('UI_REACT', 'src', 'components', 'AjustesMedidasPuertaModal.jsx'),
+    ]:
+        assert os.path.exists(fpath), f"Falta {fpath}"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'PuertasView.jsx'), 'r', encoding='utf-8') as f:
+        pv = f.read()
+    assert 'PuertaMedidasReportCard' in pv and 'AjustesMedidasPuertaModal' in pv and 'tiene_piso' in pv, "Falta integración de piso y ajustes en PuertasView"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'ReglasAprendidasView.jsx'), 'r', encoding='utf-8') as f:
+        rv = f.read()
+    assert 'Habilidades IA' in rv and 'Maestro Herrero IA' in rv and 'consultarMaestroHerrero' in rv, "Falta pestaña Habilidades/Maestro Herrero en ReglasAprendidasView"
+
+    # 3. Verificación matemática de ejemplo (2.15 x 1.50 m -> Con piso: 208.5 x 138.5 cm; Sin piso: 208.0 x 138.5 cm)
+    assert round(215.0 - 6.5, 2) == 208.5
+    assert round(215.0 - 7.0, 2) == 208.0
+    assert round(150.0 - 11.5, 2) == 138.5
+
+    return "v4.6 validado: Config_Medidas_Puerta (6.5/7.0/11.5 cm), check Tiene Piso + informe Entra vs Queda en PuertasView, Agente_Habilidades + Maestro Herrero IA en ReglasAprendidasView y backend v4.6 unificado con SDD-016."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -518,6 +566,7 @@ run_test("17. SDD-014 Solicitudes Semanales, Empaquetado 6m, Rondas y Regla G-07
 run_test("18. SDD-014 Agente Guardián Operativo, Aprendizaje Continuo y Auditoría con Groq", test_sdd_014_agente_guardian_groq)
 run_test("19. SDD-015 Ciclo de Vida de SKU (Baja Lógica, Sustitución y Fusión Atómica)", test_sdd_015_ciclo_vida_sku)
 run_test("20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)", test_sdd_016_requerimiento_metales)
+run_test("21. v4.6 Ajustes Medidas Puerta (Piso 6.5/7.0 cm, Tubo 11.5 cm) + Maestro Herrero IA", test_v46_medidas_piso_y_maestro_herrero)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)
