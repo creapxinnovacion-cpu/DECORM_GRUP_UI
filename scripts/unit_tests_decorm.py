@@ -496,15 +496,19 @@ def test_sdd_016_requerimiento_metales():
 
     return "SDD-016 validado: Req_Metales + Req_Pedidos auto-provisionadas, 10 rutas API (incl. saveBatch y resumenGeneral) con filtro Por fabricar/En proceso/En armado, puente SDD-014 Fase 3, ReqMetalesView (staging + Guardar Registro + Vista General + Consolidado N + WhatsApp/TSV/CSV/PDF)."
 
-# TEST 21: v4.6 Ajustes Dimensionales Puertas (Check Piso 6.5/7.0 cm, Ancho Tubo 11.5 cm) + Agente Habilidades & Maestro Herrero
+# TEST 21: v4.7 Unificado — Ajustes Medidas Puerta (6.5/7.0/11.5 cm) + RGL-015 Talleres + Maestro Herrero IA
 def test_v46_medidas_piso_y_maestro_herrero():
-    v6_path = 'dicorms_backend_unificado_v4_6.js'
-    assert os.path.exists(v6_path), f"Falta backend {v6_path}"
-    with open(v6_path, 'r', encoding='utf-8') as f:
-        b6 = f.read()
+    v7_path = 'dicorms_backend_unificado_v4_7.js'
+    assert os.path.exists(v7_path), f"Falta backend {v7_path}"
+    with open(v7_path, 'r', encoding='utf-8') as f:
+        b7 = f.read()
 
-    # 1. Config_Medidas_Puerta y defaults 6.5 / 7.0 / 11.5
+    # 1. Config_Medidas_Puerta (6.5 / 7.0 / 11.5) + RGL-015 + VERSION 4.7.0.0 + SDD-016 + Agente_Habilidades + ensureSheetHeaders_
     for token in [
+        "VERSION: '4.7.0.0'",
+        'RGL-015',
+        '140618005',
+        'ensureSheetHeaders_',
         'Config_Medidas_Puerta:',
         'descuento_alto_con_piso_cm: 6.5',
         'descuento_alto_sin_piso_cm: 7.0',
@@ -519,7 +523,7 @@ def test_v46_medidas_piso_y_maestro_herrero():
         "'reqmetal.saveBatch':",
         "'reqmetal.resumenGeneral':",
     ]:
-        assert token in b6, f"Falta {token} en dicorms_backend_unificado_v4_6.js"
+        assert token in b7, f"Falta {token} en dicorms_backend_unificado_v4_7.js"
 
     # 2. Frontend: medidasPuerta.js, PuertaMedidasReportCard, AjustesMedidasPuertaModal, PuertasView, ReglasAprendidasView
     for fpath in [
