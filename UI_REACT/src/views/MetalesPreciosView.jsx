@@ -11,6 +11,7 @@ import {
   BarChart3,
   Building2,
   Coins,
+  Upload,
 } from 'lucide-react';
 import {
   BarChart,
@@ -25,6 +26,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { metalesPreciosApi } from '../services/api';
 import { MetalPrecioModal } from '../components/v43/MetalPrecioModal';
+import { ImportarPreciosModal } from '../components/ImportarPreciosModal';
 
 export function MetalesPreciosView() {
   const { user } = useAuth();
@@ -35,6 +37,7 @@ export function MetalesPreciosView() {
 
   // Modales
   const [showModal, setShowModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -131,16 +134,26 @@ export function MetalesPreciosView() {
           </button>
 
           {canEdit && (
-            <button
-              onClick={() => {
-                setSelectedRow(null);
-                setShowModal(true);
-              }}
-              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs transition flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Agregar / Actualizar Metal
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(true)}
+                className="px-4 py-2.5 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-bold rounded-xl text-xs transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                Importar Precios (Lote / IA)
+              </button>
+              <button
+                onClick={() => {
+                  setSelectedRow(null);
+                  setShowModal(true);
+                }}
+                className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-xl text-xs transition flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Agregar / Actualizar Metal
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -385,6 +398,21 @@ export function MetalesPreciosView() {
         initialData={selectedRow}
         onSaved={() => {
           showToast('Precios de metales guardados correctamente.');
+          fetchItems();
+        }}
+      />
+
+      {/* Modal Importación de Precios en 3 Niveles (Lote + IA + Alerta Inflación) */}
+      <ImportarPreciosModal
+        isOpen={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        onImported={(res) => {
+          const inf = res?.alertas_inflacion?.length || 0;
+          showToast(
+            `✔ ${res?.importados || 0} precio(s) importado(s)${
+              inf > 0 ? ` · ⚠ ${inf} alerta(s) de inflación` : ''
+            }.`
+          );
           fetchItems();
         }}
       />

@@ -849,6 +849,20 @@ export const puertasAjustesApi = {
     }),
 };
 
+// v4.7.1: Importación de Precios en 3 Niveles + Alerta de Inflación
+export const preciosBatchApi = {
+  importBatch: (lineas, { umbral_inflacion_pct = 5, validar_catalogo = true } = {}, requestId = generateRequestId()) =>
+    apiRequest(
+      'precios.importBatch',
+      { lineas, umbral_inflacion_pct, validar_catalogo, requestId },
+      { requestId }
+    ),
+  extraerDesdeTexto: (texto, { proveedor = '', ref = '' } = {}) =>
+    apiRequest('precios.extraerDesdeTexto', { texto, proveedor, ref }),
+  seedInicial: (umbral_inflacion_pct = 5, requestId = generateRequestId()) =>
+    apiRequest('precios.seedInicial', { umbral_inflacion_pct, requestId }, { requestId }),
+};
+
 export function getSkuEstadoCiclo(item) {
   if (!item) return 'ACTIVO';
   const ciclo = String(item.estado_ciclo || '').trim().toUpperCase();

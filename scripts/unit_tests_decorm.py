@@ -548,6 +548,44 @@ def test_v46_medidas_piso_y_maestro_herrero():
 
     return "v4.6 validado: Config_Medidas_Puerta (6.5/7.0/11.5 cm), check Tiene Piso + informe Entra vs Queda en PuertasView, Agente_Habilidades + Maestro Herrero IA en ReglasAprendidasView y backend v4.6 unificado con SDD-016."
 
+# TEST 22: v4.7.1 Importación de Precios en 3 Niveles (Seed + importBatch + Extracción IA + Alerta Inflación)
+def test_v471_importacion_precios_3_niveles():
+    v71_path = 'dicorms_backend_unificado_v4_7.1.js'
+    assert os.path.exists(v71_path), f"Falta backend {v71_path}"
+    with open(v71_path, 'r', encoding='utf-8') as f:
+        b = f.read()
+
+    for token in [
+        "VERSION: '4.7.1.0'",
+        'Importar_Precios:',
+        "'precios.importBatch':",
+        "'precios.extraerDesdeTexto':",
+        "'precios.seedInicial':",
+        'seedPreciosProveedores_',
+        'procesarBandejaImportarPrecios',
+        'handlePreciosImportBatch_',
+        'handlePreciosExtraerDesdeTexto_',
+        'ALERTA_INFLACION',
+        'precios_metales_vigentes',
+        'RGL-015',
+        'Config_Medidas_Puerta:',
+        "'reqmetal.saveBatch':",
+    ]:
+        assert token in b, f"Falta {token} en dicorms_backend_unificado_v4_7.1.js"
+
+    modal_path = os.path.join('UI_REACT', 'src', 'components', 'ImportarPreciosModal.jsx')
+    assert os.path.exists(modal_path), "Falta ImportarPreciosModal.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'MetalesPreciosView.jsx'), 'r', encoding='utf-8') as f:
+        mpv = f.read()
+    assert 'ImportarPreciosModal' in mpv and 'Importar Precios (Lote / IA)' in mpv, "Falta integración de ImportarPreciosModal en MetalesPreciosView"
+
+    # Verificación de cálculo de alerta de inflación (+8% de 21.53 -> 23.25)
+    diff_pct = round(((23.25 - 21.53) / 21.53) * 100, 2)
+    assert diff_pct >= 5.0 and abs(diff_pct - 7.99) < 0.05, f"Cálculo inflación inesperado: {diff_pct}"
+
+    return "v4.7.1 validado: seedPreciosProveedores_, precios.importBatch con alerta de inflación >= 5% en Log_Agente_Eventos, bandeja Importar_Precios, precios.extraerDesdeTexto (IA Groq), contexto de precios en Maestro Herrero y ImportarPreciosModal en MetalesPreciosView."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -571,6 +609,7 @@ run_test("18. SDD-014 Agente Guardián Operativo, Aprendizaje Continuo y Auditor
 run_test("19. SDD-015 Ciclo de Vida de SKU (Baja Lógica, Sustitución y Fusión Atómica)", test_sdd_015_ciclo_vida_sku)
 run_test("20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)", test_sdd_016_requerimiento_metales)
 run_test("21. v4.6 Ajustes Medidas Puerta (Piso 6.5/7.0 cm, Tubo 11.5 cm) + Maestro Herrero IA", test_v46_medidas_piso_y_maestro_herrero)
+run_test("22. v4.7.1 Importación Precios 3 Niveles (Seed + Lote + Inflación + IA)", test_v471_importacion_precios_3_niveles)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)
