@@ -45,7 +45,7 @@ const SCRIPT_CONFIG = {
   IDEMPOTENCY_TTL_SEC: 21600,            // 6 horas en CacheService
   LOCK_TIMEOUT_MS: 30000,
   FACTOR_PEDIDO: 1.9,
-  VERSION: '4.5.0.0',
+  VERSION: '4.6.0.0',
   CAPACITY_BUFFER_ROWS: 50,
 };
 
@@ -387,6 +387,8 @@ const SCHEMA = {
       haladera: 'Haladera',
       chambrana: 'Chambrana',
       platina: 'Platina',
+      tiene_piso: 'Tiene Piso',
+      medidas_fabricacion: 'Medidas Fabricación',
       notas_tecnicas: 'Notas Técnicas',
       taller: 'Taller',
       uid: 'uid',
@@ -791,7 +793,8 @@ const ROLE_PERMISSIONS = {
     'compras.list', 'compras.get', 'compras.create', 'compras.createBatch', 'compras.update', 'compras.clear', 'compras.importDte', 'compras.regularizarDte',
     'ordenes.list', 'ordenes.get', 'ordenes.create', 'ordenes.createFromCotizacion', 'ordenes.update',
     'recepciones.list', 'txn.list',
-    'movimientos.list', 'seguimiento.list', 'equivalencias.list', 'conciliacion.get', 'dashboard.get', 'puertas.list', 'puertas.create', 'puertas.update',
+    'movimientos.list', 'seguimiento.list', 'equivalencias.list', 'conciliacion.get', 'dashboard.get',
+    'puertas.list', 'puertas.create', 'puertas.update', 'puertas.ajustes.get', 'puertas.ajustes.save', 'puertas.calcularMedidas',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch', 'instaladores.update', 'instaladores.clear',
     'politica.list', 'politica.get', 'politica.upsert', 'politica.clear',
     'controlError.list', 'controlError.create', 'controlError.update', 'controlError.clear', 'controlError.summary',
@@ -803,7 +806,7 @@ const ROLE_PERMISSIONS = {
     'agente.habilidades.list', 'agente.habilidades.guardar', 'agente.habilidades.setEstado', 'agente.auditoria', 'agente.eventos.list',
     'validarConAgente', 'consultarMaestroHerrero', 'getReglas', 'guardarRegla', 'estadoRegla',
     'getHabilidades', 'guardarHabilidad', 'estadoHabilidad', 'auditoriaSemanal', 'getEventos',
-    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.anular', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
+    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.saveBatch', 'reqmetal.resumenGeneral', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.anular', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
   ],
   bodega: [
     'auth.me', 'config.get',
@@ -814,7 +817,7 @@ const ROLE_PERMISSIONS = {
     'movimientos.list', 'movimientos.create', 'movimientos.createBatch', 'movimientos.entregarAPuerta',
     'prestamos.list', 'prestamos.create', 'prestamos.devolver',
     'seguimiento.list', 'seguimiento.upsert', 'equivalencias.list', 'equivalencias.confirmar',
-    'conciliacion.get', 'dashboard.get', 'puertas.list',
+    'conciliacion.get', 'dashboard.get', 'puertas.list', 'puertas.ajustes.get', 'puertas.calcularMedidas',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch', 'instaladores.update', 'instaladores.clear',
     'politica.list', 'controlError.list', 'controlError.summary',
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
@@ -824,25 +827,25 @@ const ROLE_PERMISSIONS = {
     'agente.habilidades.list', 'agente.habilidades.guardar', 'agente.habilidades.setEstado', 'agente.auditoria', 'agente.eventos.list',
     'validarConAgente', 'consultarMaestroHerrero', 'getReglas', 'guardarRegla', 'estadoRegla',
     'getHabilidades', 'guardarHabilidad', 'estadoHabilidad', 'auditoriaSemanal', 'getEventos',
-    'reqmetal.list', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
+    'reqmetal.list', 'reqmetal.resumenGeneral', 'reqmetal.consolidar', 'reqmetal.exportar', 'reqmetal.pedidos.list',
   ],
   taller: [
-    'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'dashboard.get',
+    'auth.me', 'config.get', 'catalogo.list', 'movimientos.list', 'puertas.list', 'puertas.ajustes.get', 'puertas.ajustes.save', 'puertas.calcularMedidas', 'dashboard.get',
     'instaladores.list', 'instaladores.create', 'instaladores.createBatch',
     'bomValidacion.list', 'bomValidacion.create', 'bomValidacion.update', 'bomValidacion.aprobar',
     'bom.observaciones.create', 'bom.observaciones.list',
     'agente.validar', 'agente.consultar', 'agente.reglas.list', 'agente.habilidades.list',
     'validarConAgente', 'consultarMaestroHerrero', 'getReglas', 'getHabilidades',
-    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.consolidar',
+    'reqmetal.list', 'reqmetal.upsert', 'reqmetal.saveBatch', 'reqmetal.resumenGeneral', 'reqmetal.confirmar', 'reqmetal.cargarBom', 'reqmetal.consolidar',
   ],
   lectura: [
     'auth.me', 'config.get', 'catalogo.list', 'catalogo.get', 'catalogo.kardex', 'catalogo.checkRefs',
     'compras.list', 'movimientos.list', 'prestamos.list', 'seguimiento.list',
-    'equivalencias.list', 'conciliacion.get', 'dashboard.get', 'puertas.list',
+    'equivalencias.list', 'conciliacion.get', 'dashboard.get', 'puertas.list', 'puertas.ajustes.get', 'puertas.calcularMedidas',
     'instaladores.list',
     'politica.list', 'controlError.list', 'controlError.summary', 'bomValidacion.list', 'metalesPrecios.list',
     'solicitud.list', 'solicitud.get', 'tolerancia.get', 'calidad.bloqueos', 'bom.observaciones.list',
-    'reqmetal.list', 'reqmetal.consolidar', 'reqmetal.pedidos.list',
+    'reqmetal.list', 'reqmetal.resumenGeneral', 'reqmetal.consolidar', 'reqmetal.pedidos.list',
   ],
 };
 
@@ -1063,9 +1066,11 @@ function getRoutes_() {
     'catalogo.mergePreview': handleCatalogoMergePreview_,
     'catalogo.merge': handleCatalogoMerge_,
 
-    // SDD-016: Requerimiento de Metales por Puerta (Individual y Consolidado N Puertas)
+    // SDD-016: Requerimiento de Metales por Puerta (Individual, Lote, Resumen General y Consolidado N Puertas)
     'reqmetal.list': handleReqMetalList_,
     'reqmetal.upsert': handleReqMetalUpsert_,
+    'reqmetal.saveBatch': handleReqMetalSaveBatch_,
+    'reqmetal.resumenGeneral': handleReqMetalResumenGeneral_,
     'reqmetal.confirmar': handleReqMetalConfirmar_,
     'reqmetal.anular': handleReqMetalAnular_,
     'reqmetal.cargarBom': handleReqMetalCargarBom_,
@@ -1106,8 +1111,11 @@ function getRoutes_() {
     'dashboard.get': handleDashboardGet_,
 
     'puertas.list': function (p) { return listEntity_('agenda_puertas', p); },
-    'puertas.create': function (p, u, reqId) { return createRow_('agenda_puertas', p, u, reqId); },
-    'puertas.update': function (p, u, reqId) { return updateByPk_('agenda_puertas', p.sku_puerta, p.changes, u, reqId); },
+    'puertas.create': handlePuertaCreate_,
+    'puertas.update': handlePuertaUpdate_,
+    'puertas.ajustes.get': handlePuertasAjustesGet_,
+    'puertas.ajustes.save': handlePuertasAjustesSave_,
+    'puertas.calcularMedidas': handlePuertasCalcularMedidas_,
 
     'instaladores.list': function (p) { return listEntity_('insumos_instaladores', p); },
     'instaladores.create': function (p, u, reqId) { return createRow_('insumos_instaladores', p, u, reqId); },
@@ -1193,6 +1201,7 @@ const AUTO_PROVISION_SHEETS = {
   BOM_Observaciones: ['obs_id', 'modelo', 'sku', 'puerta_sku', 'cantidad_real', 'm2', 'fecha', 'valida', 'motivo_descarte'],
   Req_Metales: ['req_id', 'puerta_id', 'sku', 'material', 'cantidad', 'unidad', 'uso', 'confirmada', 'nota', 'estado', 'creado_por', 'creado_en', 'modificado_por', 'modificado_en', 'uid'],
   Req_Pedidos: ['pedido_id', 'fecha', 'tipo', 'puertas_json', 'cant_puertas', 'total_lineas', 'resumen_unidades', 'lineas_sin_confirmar', 'formato', 'generado_por', 'snapshot_json', 'uid'],
+  Config_Medidas_Puerta: ['clave', 'valor', 'unidad', 'descripcion', 'actualizado_por', 'actualizado_en'],
 };
 
 function ensureSystemSheets_() {
@@ -3101,7 +3110,7 @@ function setupV4(groqApiKey) {
     try {
       PropertiesService.getScriptProperties().setProperty('GROQ_API_KEY', groqApiKey.trim());
       Logger.log('✔ GROQ_API_KEY configurada exitosamente en Script Properties.');
-    } catch (e) { }
+    } catch (e) {}
   }
 
   return {
@@ -3671,7 +3680,8 @@ function handleGuardarRegla_(params, user, requestId) {
 
   let idRegla = params.id_regla;
   if (!idRegla) {
-    idRegla = nextCorrelative_('REGLA_RGL', 'RGL-', 3);
+    const seqRegla = nextCorrelative_('REGLA_RGL', 'RGL', 3);
+    idRegla = seqRegla.formatted;
   }
 
   const payload = {
@@ -3812,7 +3822,8 @@ function handleGuardarHabilidad_(params, user, requestId) {
   }
   let idSkill = params.id_skill;
   if (!idSkill) {
-    idSkill = nextCorrelative_('SKILL_SKL', 'SKL-', 3);
+    const seqSkill = nextCorrelative_('SKILL_SKL', 'SKL', 3);
+    idSkill = seqSkill.formatted;
   }
   const payload = {
     id_skill: idSkill,
@@ -3892,6 +3903,7 @@ function handleConsultarAgente_(params, user, requestId) {
     modulo: modulo,
     consulta: consulta,
     datos_puerta: datosPuerta,
+    parametros_descuento_puerta: getPuertasAjustesConfig_(),
     reglas_activas: reglasActivas.map(function (r) {
       return { id: r.id_regla, modulo: r.modulo, condicion: r.condicion_logica, severidad: r.severidad };
     }),
@@ -4338,6 +4350,10 @@ function seedNuevasReglasYHabilidades() {
     }
   });
 
+  // Asegurar también Config_Medidas_Puerta y columnas de piso en AgendaDePuertas
+  ensurePuertasPisoColumns_();
+  const ajustesMedidas = getPuertasAjustesConfig_();
+
   CacheService.getScriptCache().remove('dicorms_reglas_activas');
   CacheService.getScriptCache().remove('dicorms_agente_habilidades');
   touchVersion('reglas');
@@ -4348,6 +4364,7 @@ function seedNuevasReglasYHabilidades() {
     habilidades_insertadas: skillsInsertadas,
     columnas_reparadas_reglas: repairedReglas,
     columnas_reparadas_habilidades: repairedSkills,
+    ajustes_medidas_puerta: ajustesMedidas,
     hoja_reglas: shReglas.getName(),
     hoja_habilidades: shSkills.getName(),
   };
@@ -6377,7 +6394,7 @@ function handleSolicitudGenerar_(params, user, requestId) {
       if (!pid || !s || s === 'NUEVO') return;
       (reqMetalesByPuerta[pid] = reqMetalesByPuerta[pid] || []).push(rm);
     });
-  } catch (e) { }
+  } catch (e) {}
 
   puertasValidas.forEach(function (pt) {
     const mod = String(pt.modelo || '').trim().toUpperCase();
@@ -6899,7 +6916,7 @@ function inspectSkuRefsAndBlocks_(sku) {
         openCotIds[String(c.cot_id || '').trim().toUpperCase()] = est;
       }
     });
-  } catch (e) { }
+  } catch (e) {}
 
   const openSolIds = {};
   try {
@@ -6910,7 +6927,7 @@ function inspectSkuRefsAndBlocks_(sku) {
         openSolIds[String(s.sol_id || '').trim().toUpperCase()] = est;
       }
     });
-  } catch (e) { }
+  } catch (e) {}
 
   SDD015_REF_SHEETS.forEach(function (refDef) {
     const sh = ss.getSheetByName(refDef.sheet);
@@ -7346,7 +7363,7 @@ function estimateConsolidatedPmp_(skus) {
         totalCost += qty * neto;
       }
     });
-  } catch (e) { }
+  } catch (e) {}
   return totalQty > 0 ? Number((totalCost / totalQty).toFixed(4)) : 0;
 }
 
@@ -7683,6 +7700,20 @@ function handleCatalogoMerge_(params, user, requestId) {
 const SH_REQ_METALES = 'Req_Metales';
 const SH_REQ_PEDIDOS = 'Req_Pedidos';
 
+const REQ_METAL_ESTADOS_PERMITIDOS = ['POR FABRICAR', 'EN PROCESO', 'EN ARMADO', 'ARMADO'];
+
+function normalizarEstadoPuertaReq_(estado) {
+  return String(estado || '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
+function isPuertaEnEtapaMetales_(estado) {
+  return REQ_METAL_ESTADOS_PERMITIDOS.indexOf(normalizarEstadoPuertaReq_(estado)) !== -1;
+}
+
 const REQ_METALES_HEADERS = [
   'req_id', 'puerta_id', 'sku', 'material', 'cantidad', 'unidad',
   'uso', 'confirmada', 'nota', 'estado', 'creado_por', 'creado_en',
@@ -7735,7 +7766,7 @@ function findReqTxnCached_(opId) {
         try { return JSON.parse(rows[i][5]); } catch (e) { return { ok: true, idempotent: true, operation_id: opId }; }
       }
     }
-  } catch (e) { }
+  } catch (e) {}
   return null;
 }
 
@@ -7753,15 +7784,18 @@ function recordReqTxn_(opId, modulo, payload, user, resultObj) {
       JSON.stringify(resultObj || { ok: true }),
       Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss'),
     ]);
-  } catch (e) { }
+  } catch (e) {}
 }
 
 function assertPuertaEditableReqMetal_(puertaId, user) {
   const puerta = getByPk_('agenda_puertas', puertaId);
-  const est = String(puerta.estado || '').trim().toUpperCase();
   const role = (user && user.role) || 'lectura';
-  if ((est === 'ENTREGADA' || est === 'CANCELADA') && role !== 'admin') {
-    throw appError_('FORBIDDEN', 'R-06: La puerta ' + puertaId + ' está en estado ' + puerta.estado + '; solo el rol admin puede modificar sus metales.');
+  if (!isPuertaEnEtapaMetales_(puerta.estado) && role !== 'admin') {
+    throw appError_(
+      'FORBIDDEN',
+      'R-06: La puerta ' + puertaId + ' está en estado "' + puerta.estado +
+      '". Solo se permiten requerimientos de metales para puertas en Por fabricar, En proceso o En armado (admin puede anular esta restricción).'
+    );
   }
   return puerta;
 }
@@ -7783,7 +7817,7 @@ function handleReqMetalList_(params) {
   const ultimaExportPorPuerta = {};
   pedidos.forEach(function (ped) {
     let lista = [];
-    try { lista = JSON.parse(ped.puertas_json || '[]'); } catch (e) { }
+    try { lista = JSON.parse(ped.puertas_json || '[]'); } catch (e) {}
     const fechaStr = ped.fecha instanceof Date ? ped.fecha.toISOString() : String(ped.fecha || '');
     lista.forEach(function (pid) {
       if (!ultimaExportPorPuerta[pid] || fechaStr > ultimaExportPorPuerta[pid]) {
@@ -7943,7 +7977,7 @@ function handleReqMetalCargarBom_(params, user, requestId) {
         const isMet = String(b.sku || '').trim().toUpperCase().indexOf('MET-') === 0;
         return modMatch && isAct && isMet;
       });
-    } catch (e) { }
+    } catch (e) {}
 
     if (!bomRows.length) {
       return { ok: true, insertadas: 0, message: 'No hay receta BOM de metales (MET-*) para el modelo ' + modelo };
@@ -8146,4 +8180,492 @@ function handleReqMetalExportar_(params, user, requestId) {
 function handleReqMetalPedidosList_() {
   const rows = readReqSheetObjects_(SH_REQ_PEDIDOS);
   return { ok: true, items: rows.reverse() };
+}
+
+/**
+ * Guarda en lote todas las líneas de metales y especificaciones asignadas a una puerta.
+ */
+function handleReqMetalSaveBatch_(params, user, requestId) {
+  const p = params || {};
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const reqUid = String(p.requestId || p.uid || requestId || '').trim();
+    const opId = reqUid ? ('RQM-BAT-' + reqUid) : '';
+    const cached = findReqTxnCached_(opId);
+    if (cached) return cached;
+
+    const puertaId = String(p.puerta_id || '').trim();
+    const lineas = Array.isArray(p.lineas) ? p.lineas : [];
+    if (!puertaId) throw appError_('VALIDATION', 'puerta_id es obligatorio.');
+    if (!lineas.length) throw appError_('VALIDATION', 'Debe enviar al menos 1 línea de metal para guardar.');
+
+    const puerta = assertPuertaEditableReqMetal_(puertaId, user);
+
+    const normalizadas = lineas.map(function (ln, idx) {
+      const material = String((ln && ln.material) || '').trim();
+      const cantidad = Number(ln && ln.cantidad);
+      if (!material) throw appError_('VALIDATION', 'Línea #' + (idx + 1) + ': el material es obligatorio.');
+      if (!(cantidad > 0)) throw appError_('VALIDATION', 'Línea #' + (idx + 1) + ' (' + material + '): la cantidad debe ser mayor a 0.');
+      return {
+        req_id: String((ln && ln.req_id) || '').trim(),
+        sku: String((ln && ln.sku) || 'NUEVO').trim().toUpperCase(),
+        material: material,
+        cantidad: Math.round(cantidad * 100) / 100,
+        unidad: String((ln && ln.unidad) || 'barra 6 m').trim(),
+        uso: String((ln && ln.uso) || 'Marco').trim(),
+        confirmada: (ln && (ln.confirmada === true || String(ln.confirmada || '').trim().toUpperCase() === 'SI')) ? 'SI' : 'NO',
+        nota: String((ln && ln.nota) || '').trim(),
+      };
+    });
+
+    const sh = getSheet_(SH_REQ_METALES);
+    const existentes = readReqSheetObjects_(SH_REQ_METALES);
+    const mapExistentes = {};
+    existentes.forEach(function (r) { mapExistentes[String(r.req_id || '').trim()] = r; });
+
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+    const toAppend = [];
+    const reqIds = [];
+    let creadas = 0;
+    let actualizadas = 0;
+
+    normalizadas.forEach(function (item, idx) {
+      const ex = item.req_id ? mapExistentes[item.req_id] : null;
+      if (ex) {
+        const updatedRow = [
+          ex.req_id, puertaId, item.sku, item.material, item.cantidad, item.unidad,
+          item.uso, item.confirmada, item.nota, 'Activa',
+          ex.creado_por || username, ex.creado_en || nowIso,
+          username, nowIso, reqUid ? (reqUid + ':' + idx) : (ex.uid || ''),
+        ];
+        sh.getRange(ex._row, 1, 1, REQ_METALES_HEADERS.length).setValues([updatedRow]);
+        reqIds.push(ex.req_id);
+        actualizadas++;
+      } else {
+        const seq = nextCorrelative_('RQM', 'RQM-26', 4);
+        const newId = seq.formatted;
+        toAppend.push([
+          newId, puertaId, item.sku, item.material, item.cantidad, item.unidad,
+          item.uso, item.confirmada, item.nota, 'Activa',
+          username, nowIso, username, nowIso, reqUid ? (reqUid + ':' + idx) : '',
+        ]);
+        reqIds.push(newId);
+        creadas++;
+      }
+    });
+
+    if (toAppend.length > 0) {
+      sh.getRange(sh.getLastRow() + 1, 1, toAppend.length, REQ_METALES_HEADERS.length).setValues(toAppend);
+    }
+
+    logAudit_(user, 'SAVE_BATCH', SH_REQ_METALES, puertaId, null, {
+      puerta_id: puertaId, estado_puerta: puerta.estado, creadas: creadas, actualizadas: actualizadas, req_ids: reqIds,
+    });
+    touchVersion('reqmetales');
+
+    const res = { ok: true, puerta_id: puertaId, guardadas: reqIds.length, creadas: creadas, actualizadas: actualizadas, req_ids: reqIds };
+    recordReqTxn_(opId, 'REQ_METALES_BATCH', { puertaId: puertaId, count: reqIds.length }, user, res);
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Vista General de Puertas y Metales Requeridos (reqmetal.resumenGeneral)
+ */
+function handleReqMetalResumenGeneral_(params) {
+  const p = params || {};
+  const soloEtapaFab = p.solo_etapa_fabricacion !== false;
+  const filtroTaller = String(p.taller || '').trim();
+  const filtroEstado = String(p.estado || '').trim();
+  const soloConMetales = Boolean(p.solo_con_metales);
+
+  const puertasRes = listEntity_('agenda_puertas', { pageSize: 5000 });
+  const puertasAll = (puertasRes && puertasRes.rows) || [];
+
+  const reqData = handleReqMetalList_({ incluir_anuladas: false });
+  const lineasActivas = reqData.items || [];
+  const ultimaExport = reqData.ultima_exportacion_por_puerta || {};
+
+  const lineasPorPuerta = {};
+  lineasActivas.forEach(function (l) {
+    const pid = String(l.puerta_id || '').trim();
+    if (!pid) return;
+    if (!lineasPorPuerta[pid]) lineasPorPuerta[pid] = [];
+    lineasPorPuerta[pid].push({
+      req_id: l.req_id,
+      sku: l.sku,
+      material: l.material,
+      cantidad: Number(l.cantidad || 0),
+      unidad: l.unidad || 'barra 6 m',
+      uso: l.uso || 'Marco',
+      confirmada: String(l.confirmada || '').trim().toUpperCase() === 'SI' ? 'SI' : 'NO',
+      nota: l.nota || '',
+      modificado_por: l.modificado_por || '',
+      modificado_en: l.modificado_en instanceof Date ? l.modificado_en.toISOString() : String(l.modificado_en || ''),
+    });
+  });
+
+  const totalesGlobalesUnidad = {};
+  const porEstado = { 'Por fabricar': 0, 'En proceso': 0, 'En armado': 0 };
+  let conMetales = 0;
+  let sinMetales = 0;
+  let totalLineas = 0;
+  let lineasPendientes = 0;
+  const resultado = [];
+
+  puertasAll.forEach(function (puerta) {
+    const pid = String(puerta.sku_puerta || '').trim();
+    if (!pid) return;
+    if (soloEtapaFab && !isPuertaEnEtapaMetales_(puerta.estado)) return;
+    if (filtroTaller && filtroTaller !== 'TODOS' && String(puerta.taller || '').trim() !== filtroTaller) return;
+    if (filtroEstado && filtroEstado !== 'TODOS' && normalizarEstadoPuertaReq_(puerta.estado) !== normalizarEstadoPuertaReq_(filtroEstado)) return;
+
+    const lns = lineasPorPuerta[pid] || [];
+    if (soloConMetales && lns.length === 0) return;
+
+    const resumenUnidad = {};
+    let pend = 0;
+    let conf = 0;
+    lns.forEach(function (l) {
+      const u = String(l.unidad || 'unidad').trim();
+      resumenUnidad[u] = Math.round(((resumenUnidad[u] || 0) + l.cantidad) * 100) / 100;
+      totalesGlobalesUnidad[u] = Math.round(((totalesGlobalesUnidad[u] || 0) + l.cantidad) * 100) / 100;
+      if (l.confirmada === 'SI') conf++;
+      else pend++;
+    });
+
+    const resumenTexto = Object.keys(resumenUnidad)
+      .map(function (u) { return resumenUnidad[u] + ' ' + u; })
+      .join(' · ');
+
+    const lastExp = ultimaExport[pid] || '';
+    const modPostExport = Boolean(lastExp && lns.some(function (l) {
+      return String(l.modificado_en || '') > String(lastExp);
+    }));
+
+    const normEst = normalizarEstadoPuertaReq_(puerta.estado);
+    if (normEst === 'POR FABRICAR') porEstado['Por fabricar']++;
+    else if (normEst === 'EN PROCESO') porEstado['En proceso']++;
+    else if (normEst === 'EN ARMADO' || normEst === 'ARMADO') porEstado['En armado']++;
+
+    if (lns.length > 0) conMetales++;
+    else sinMetales++;
+    totalLineas += lns.length;
+    lineasPendientes += pend;
+
+    resultado.push({
+      puerta_id: pid,
+      cliente: puerta.cliente || '',
+      modelo: puerta.modelo || '',
+      taller: puerta.taller || '',
+      estado: puerta.estado || '',
+      medidas: puerta.medidas || '',
+      color: puerta.color || '',
+      dia_entrega: puerta.dia_entrega || '',
+      unidades: Number(puerta.unidades || 1),
+      lineas: lns,
+      total_lineas: lns.length,
+      confirmadas: conf,
+      pendientes_confirmar: pend,
+      resumen_unidades: resumenUnidad,
+      resumen_unidades_texto: resumenTexto || 'Sin metales asignados',
+      ultima_exportacion: lastExp,
+      modificado_post_export: modPostExport,
+    });
+  });
+
+  return {
+    ok: true,
+    puertas: resultado,
+    kpis: {
+      total_puertas: resultado.length,
+      con_metales: conMetales,
+      sin_metales: sinMetales,
+      total_lineas: totalLineas,
+      lineas_pendientes: lineasPendientes,
+      por_estado: porEstado,
+    },
+    totales_globales_por_unidad: totalesGlobalesUnidad,
+    ultima_exportacion_por_puerta: ultimaExport,
+  };
+}
+
+
+/* ========================================================================== *
+ * SECCIÓN 15: PARÁMETROS DE AJUSTE DIMENSIONAL Y CHECK DE PISO (PUERTAS)
+ * ========================================================================== */
+
+const SH_CONFIG_MEDIDAS_PUERTA = 'Config_Medidas_Puerta';
+
+const DEFAULT_AJUSTES_MEDIDAS_PUERTA = {
+  descuento_alto_con_piso_cm: 6.5,
+  descuento_alto_sin_piso_cm: 7.0,
+  descuento_ancho_tubo_cm: 11.5,
+  holgura_extra_alto_cm: 0,
+  holgura_extra_ancho_cm: 0,
+  largo_barra_m: 6.0,
+};
+
+const AJUSTES_MEDIDAS_META = {
+  descuento_alto_con_piso_cm: { unidad: 'cm', descripcion: 'Descuento de alto cuando el vano YA tiene piso instalado' },
+  descuento_alto_sin_piso_cm: { unidad: 'cm', descripcion: 'Descuento de alto cuando el vano NO tiene piso instalado' },
+  descuento_ancho_tubo_cm: { unidad: 'cm', descripcion: 'Descuento de ancho por grosor del tubo/marco estructural' },
+  holgura_extra_alto_cm: { unidad: 'cm', descripcion: 'Ajuste adicional opcional en alto (cm)' },
+  holgura_extra_ancho_cm: { unidad: 'cm', descripcion: 'Ajuste adicional opcional en ancho (cm)' },
+  largo_barra_m: { unidad: 'm', descripcion: 'Largo estándar de barra metálica comercial' },
+};
+
+function ensurePuertasPisoColumns_() {
+  try {
+    const sh = getSheet_('AgendaDePuertas');
+    const lastCol = Math.max(1, sh.getLastColumn());
+    const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h || '').trim();
+    });
+    const toAdd = [];
+    if (headers.indexOf('Tiene Piso') === -1) toAdd.push('Tiene Piso');
+    if (headers.indexOf('Medidas Fabricación') === -1) toAdd.push('Medidas Fabricación');
+    if (toAdd.length > 0) {
+      const startCol = headers.length + 1;
+      sh.getRange(1, startCol, 1, toAdd.length).setValues([toAdd]).setFontWeight('bold');
+    }
+  } catch (e) { }
+}
+
+function getPuertasAjustesConfig_() {
+  const cache = CacheService.getScriptCache();
+  try {
+    const cached = cache.get('dicorms_ajustes_medidas_puerta');
+    if (cached) return JSON.parse(cached);
+  } catch (e) { }
+
+  const cfg = Object.assign({}, DEFAULT_AJUSTES_MEDIDAS_PUERTA);
+  try {
+    const sh = getSheet_(SH_CONFIG_MEDIDAS_PUERTA);
+    const lastRow = sh.getLastRow();
+    if (lastRow <= 1) {
+      const nowIso = new Date().toISOString();
+      const seedRows = Object.keys(DEFAULT_AJUSTES_MEDIDAS_PUERTA).map(function (k) {
+        const meta = AJUSTES_MEDIDAS_META[k] || { unidad: 'cm', descripcion: k };
+        return [k, DEFAULT_AJUSTES_MEDIDAS_PUERTA[k], meta.unidad, meta.descripcion, 'sistema', nowIso];
+      });
+      sh.getRange(2, 1, seedRows.length, 6).setValues(seedRows);
+    } else {
+      const data = sh.getRange(2, 1, lastRow - 1, 2).getValues();
+      data.forEach(function (row) {
+        const k = String(row[0] || '').trim();
+        const v = Number(row[1]);
+        if (k && Object.prototype.hasOwnProperty.call(cfg, k) && !isNaN(v)) {
+          cfg[k] = v;
+        }
+      });
+    }
+  } catch (e) { }
+
+  try {
+    cache.put('dicorms_ajustes_medidas_puerta', JSON.stringify(cfg), 600);
+  } catch (e) { }
+  return cfg;
+}
+
+function parseDimensionesPuertaCm_(medidasStr) {
+  const raw = String(medidasStr || '').trim();
+  if (!raw) return null;
+  const nums = raw.replace(/,/g, '.').match(/\d+(\.\d+)?/g);
+  if (!nums || nums.length < 2) return null;
+
+  let v1 = Number(nums[0]);
+  let v2 = Number(nums[1]);
+  if (!(v1 > 0) || !(v2 > 0)) return null;
+
+  const lower = raw.toLowerCase();
+  const mencionaCm = /\bcm\b/.test(lower);
+  const mencionaM = /\b(m|mt|mts|metro|metros)\b/.test(lower);
+  const alertas = [];
+
+  // Regla RGL-006: detectar captura tipo "216 mt" cuando en realidad son cm
+  let enCm = mencionaCm;
+  if (!mencionaCm) {
+    if (v1 > 10 || v2 > 10) {
+      enCm = true;
+      if (mencionaM) {
+        alertas.push('RGL-006: Se detectó unidad en metros con valores > 10 ("' + raw + '"); normalizado automáticamente a centímetros.');
+      }
+    } else {
+      enCm = false;
+    }
+  }
+
+  let altoCm = enCm ? v1 : v1 * 100;
+  let anchoCm = enCm ? v2 : v2 * 100;
+  altoCm = Math.round(altoCm * 100) / 100;
+  anchoCm = Math.round(anchoCm * 100) / 100;
+
+  return {
+    alto_cm: altoCm,
+    ancho_cm: anchoCm,
+    unidad_detectada: enCm ? 'cm' : 'm',
+    alertas: alertas,
+  };
+}
+
+function calcularAjusteMedidasPuerta_(medidasRaw, tienePiso, overrideParams) {
+  const cfg = Object.assign({}, getPuertasAjustesConfig_(), overrideParams || {});
+  const parsed = parseDimensionesPuertaCm_(medidasRaw);
+  const tienePisoBool = tienePiso === true || String(tienePiso || '').trim().toUpperCase() === 'SI' || String(tienePiso || '').trim().toUpperCase() === 'TRUE';
+
+  const descAltoBase = tienePisoBool
+    ? Number(cfg.descuento_alto_con_piso_cm)
+    : Number(cfg.descuento_alto_sin_piso_cm);
+  const descAltoTotal = Math.round((descAltoBase + Number(cfg.holgura_extra_alto_cm || 0)) * 100) / 100;
+  const descAnchoTotal = Math.round((Number(cfg.descuento_ancho_tubo_cm) + Number(cfg.holgura_extra_ancho_cm || 0)) * 100) / 100;
+
+  if (!parsed) {
+    return {
+      ok: true,
+      valido: false,
+      tiene_piso: tienePisoBool,
+      parametros: cfg,
+      descuento_alto_cm: descAltoTotal,
+      descuento_ancho_cm: descAnchoTotal,
+      informe_texto: 'Ingrese medidas válidas de vano (ej: 2.15 x 1.50 m o 215 x 150 cm) para calcular el ajuste.',
+      alertas: [],
+    };
+  }
+
+  const altoFinalCm = Math.max(0, Math.round((parsed.alto_cm - descAltoTotal) * 100) / 100);
+  const anchoFinalCm = Math.max(0, Math.round((parsed.ancho_cm - descAnchoTotal) * 100) / 100);
+  const altoEntradaM = Math.round((parsed.alto_cm / 100) * 1000) / 1000;
+  const anchoEntradaM = Math.round((parsed.ancho_cm / 100) * 1000) / 1000;
+  const altoFinalM = Math.round((altoFinalCm / 100) * 1000) / 1000;
+  const anchoFinalM = Math.round((anchoFinalCm / 100) * 1000) / 1000;
+
+  const alertas = parsed.alertas.slice();
+  if (!tienePisoBool) {
+    alertas.push('RGL-008: Vano SIN piso instalado — se aplica descuento de ' + descAltoTotal + ' cm en alto.');
+  }
+
+  const medidasFabricacionStr = altoFinalCm + ' x ' + anchoFinalCm + ' cm (' + altoFinalM + ' x ' + anchoFinalM + ' m)';
+  const informeTexto = [
+    'INFORME DE AJUSTE DE MEDIDAS:',
+    '• Entra (Vano): Alto ' + parsed.alto_cm + ' cm (' + altoEntradaM + ' m) × Ancho ' + parsed.ancho_cm + ' cm (' + anchoEntradaM + ' m)',
+    '• Piso instalado: ' + (tienePisoBool ? 'SÍ (descuento alto -' + descAltoTotal + ' cm)' : 'NO (descuento alto -' + descAltoTotal + ' cm)'),
+    '• Grosor tubo / marco ancho: -' + descAnchoTotal + ' cm',
+    '• Queda (Fabricación): Alto ' + altoFinalCm + ' cm (' + altoFinalM + ' m) × Ancho ' + anchoFinalCm + ' cm (' + anchoFinalM + ' m)',
+  ].join('\n');
+
+  return {
+    ok: true,
+    valido: true,
+    tiene_piso: tienePisoBool,
+    parametros: cfg,
+    entrada: {
+      alto_cm: parsed.alto_cm,
+      ancho_cm: parsed.ancho_cm,
+      alto_m: altoEntradaM,
+      ancho_m: anchoEntradaM,
+    },
+    descuentos: {
+      alto_cm: descAltoTotal,
+      ancho_cm: descAnchoTotal,
+      motivo_alto: tienePisoBool ? 'Con piso' : 'Sin piso',
+      motivo_ancho: 'Grosor de tubo / marco',
+    },
+    salida: {
+      alto_cm: altoFinalCm,
+      ancho_cm: anchoFinalCm,
+      alto_m: altoFinalM,
+      ancho_m: anchoFinalM,
+      medidas_fabricacion: medidasFabricacionStr,
+    },
+    informe_texto: informeTexto,
+    alertas: alertas,
+  };
+}
+
+function handlePuertasAjustesGet_() {
+  return {
+    ok: true,
+    parametros: getPuertasAjustesConfig_(),
+    defaults: DEFAULT_AJUSTES_MEDIDAS_PUERTA,
+    meta: AJUSTES_MEDIDAS_META,
+  };
+}
+
+function handlePuertasAjustesSave_(params, user, requestId) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(SCRIPT_CONFIG.LOCK_TIMEOUT_MS);
+  try {
+    const incoming = (params && (params.parametros || params)) || {};
+    const actual = getPuertasAjustesConfig_();
+    const nuevo = Object.assign({}, actual);
+
+    Object.keys(DEFAULT_AJUSTES_MEDIDAS_PUERTA).forEach(function (k) {
+      if (incoming[k] !== undefined && incoming[k] !== null && incoming[k] !== '') {
+        const val = Number(incoming[k]);
+        if (isNaN(val) || val < 0) {
+          throw appError_('VALIDATION', 'Parámetro inválido para ' + k + ': debe ser un número >= 0.');
+        }
+        nuevo[k] = Math.round(val * 100) / 100;
+      }
+    });
+
+    const sh = getSheet_(SH_CONFIG_MEDIDAS_PUERTA);
+    const nowIso = new Date().toISOString();
+    const username = (user && user.username) || 'sistema';
+    const rows = Object.keys(DEFAULT_AJUSTES_MEDIDAS_PUERTA).map(function (k) {
+      const meta = AJUSTES_MEDIDAS_META[k] || { unidad: 'cm', descripcion: k };
+      return [k, nuevo[k], meta.unidad, meta.descripcion, username, nowIso];
+    });
+
+    if (sh.getLastRow() > 1) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, 6).clearContent();
+    }
+    sh.getRange(2, 1, rows.length, 6).setValues(rows);
+
+    CacheService.getScriptCache().remove('dicorms_ajustes_medidas_puerta');
+    logAudit_(user, 'UPDATE_CONFIG', SH_CONFIG_MEDIDAS_PUERTA, 'MEDIDAS_PUERTA', actual, nuevo);
+    touchVersion('puertas');
+
+    return { ok: true, parametros: nuevo };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handlePuertasCalcularMedidas_(params) {
+  const p = params || {};
+  return calcularAjusteMedidasPuerta_(p.medidas, p.tiene_piso, p.parametros || null);
+}
+
+function handlePuertaCreate_(params, user, requestId) {
+  ensurePuertasPisoColumns_();
+  const payload = Object.assign({}, params || {});
+  if (payload.tiene_piso !== undefined) {
+    const tp = payload.tiene_piso === true || String(payload.tiene_piso).trim().toUpperCase() === 'SI';
+    payload.tiene_piso = tp ? 'SI' : 'NO';
+    if (!payload.medidas_fabricacion && payload.medidas) {
+      const calc = calcularAjusteMedidasPuerta_(payload.medidas, tp, null);
+      if (calc.valido) payload.medidas_fabricacion = calc.salida.medidas_fabricacion;
+    }
+  }
+  return createRow_('agenda_puertas', payload, user, requestId);
+}
+
+function handlePuertaUpdate_(params, user, requestId) {
+  ensurePuertasPisoColumns_();
+  const changes = Object.assign({}, (params && params.changes) || {});
+  if (changes.tiene_piso !== undefined) {
+    const tp = changes.tiene_piso === true || String(changes.tiene_piso).trim().toUpperCase() === 'SI';
+    changes.tiene_piso = tp ? 'SI' : 'NO';
+    if (!changes.medidas_fabricacion && changes.medidas) {
+      const calc = calcularAjusteMedidasPuerta_(changes.medidas, tp, null);
+      if (calc.valido) changes.medidas_fabricacion = calc.salida.medidas_fabricacion;
+    }
+  }
+  return updateByPk_('agenda_puertas', params.sku_puerta, changes, user, requestId);
 }

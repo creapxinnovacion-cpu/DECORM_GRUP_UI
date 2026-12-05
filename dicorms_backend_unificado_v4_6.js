@@ -45,7 +45,7 @@ const SCRIPT_CONFIG = {
   IDEMPOTENCY_TTL_SEC: 21600,            // 6 horas en CacheService
   LOCK_TIMEOUT_MS: 30000,
   FACTOR_PEDIDO: 1.9,
-  VERSION: '4.5.0.0',
+  VERSION: '4.6.0.0',
   CAPACITY_BUFFER_ROWS: 50,
 };
 
@@ -3680,7 +3680,8 @@ function handleGuardarRegla_(params, user, requestId) {
 
   let idRegla = params.id_regla;
   if (!idRegla) {
-    idRegla = nextCorrelative_('REGLA_RGL', 'RGL-', 3);
+    const seqRegla = nextCorrelative_('REGLA_RGL', 'RGL', 3);
+    idRegla = seqRegla.formatted;
   }
 
   const payload = {
@@ -4290,9 +4291,39 @@ function setupSDD014Sheets_() {
  * Agrega de forma segura (sin duplicar ni borrar nada) las nuevas reglas RGL-006..RGL-014
  * y la habilidad SKL-001 (Maestro Herrero) en tus hojas existentes.
  */
+function ensureSheetHeaders_(sh, expectedHeaders) {
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const row1 = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(function (v) { return String(v || '').trim(); });
+  const repaired = [];
+
+  // Reparación específica: si 'estado' falta y 'severidad' está duplicada en Reglas_Aprendidas, corregir la segunda a 'estado'
+  if (expectedHeaders.indexOf('estado') !== -1 && row1.indexOf('estado') === -1) {
+    const firstSev = row1.indexOf('severidad');
+    const secondSev = firstSev !== -1 ? row1.indexOf('severidad', firstSev + 1) : -1;
+    if (secondSev !== -1) {
+      sh.getRange(1, secondSev + 1).setValue('estado');
+      row1[secondSev] = 'estado';
+      repaired.push('renombrada_col_' + (secondSev + 1) + '_a_estado');
+    }
+  }
+
+  // Agregar al final cualquier columna esperada que aún falte en la Fila 1
+  expectedHeaders.forEach(function (h) {
+    if (row1.indexOf(h) === -1) {
+      const nextCol = row1.length + 1;
+      sh.getRange(1, nextCol).setValue(h).setFontWeight('bold');
+      row1.push(h);
+      repaired.push('agregada_' + h);
+    }
+  });
+  if (repaired.length) SpreadsheetApp.flush();
+  return repaired;
+}
+
 function seedNuevasReglasYHabilidades() {
   const user = { username: 'admin_seed', role: 'admin' };
   const shReglas = getSheet_('Reglas_Aprendidas');
+  const repairedReglas = ensureSheetHeaders_(shReglas, AUTO_PROVISION_SHEETS.Reglas_Aprendidas);
   const existingReglas = (listEntity_('reglas_aprendidas', { pageSize: 500 }).rows || []).map(function (r) {
     return String(r.id_regla || '').trim().toUpperCase();
   });
@@ -4306,6 +4337,7 @@ function seedNuevasReglasYHabilidades() {
   });
 
   const shSkills = getSheet_('Agente_Habilidades');
+  const repairedSkills = ensureSheetHeaders_(shSkills, AUTO_PROVISION_SHEETS.Agente_Habilidades);
   const existingSkills = (listEntity_('agente_habilidades', { pageSize: 200 }).rows || []).map(function (s) {
     return String(s.id_skill || '').trim().toUpperCase();
   });
@@ -4318,6 +4350,10 @@ function seedNuevasReglasYHabilidades() {
     }
   });
 
+  // Asegurar también Config_Medidas_Puerta y columnas de piso en AgendaDePuertas
+  ensurePuertasPisoColumns_();
+  const ajustesMedidas = getPuertasAjustesConfig_();
+
   CacheService.getScriptCache().remove('dicorms_reglas_activas');
   CacheService.getScriptCache().remove('dicorms_agente_habilidades');
   touchVersion('reglas');
@@ -4326,6 +4362,9 @@ function seedNuevasReglasYHabilidades() {
     ok: true,
     reglas_insertadas: reglasInsertadas,
     habilidades_insertadas: skillsInsertadas,
+    columnas_reparadas_reglas: repairedReglas,
+    columnas_reparadas_habilidades: repairedSkills,
+    ajustes_medidas_puerta: ajustesMedidas,
     hoja_reglas: shReglas.getName(),
     hoja_habilidades: shSkills.getName(),
   };
