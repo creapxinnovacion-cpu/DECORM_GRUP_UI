@@ -22,6 +22,7 @@ import { SolicitudesView } from './views/SolicitudesView';
 import { ReglasAprendidasView } from './views/ReglasAprendidasView';
 import { ReqMetalesView } from './views/ReqMetalesView';
 import { AprendizajeIaView } from './views/AprendizajeIaView';
+import { ListasMaterialesView } from './views/ListasMaterialesView';
 
 function MainLayout() {
   const { sessionExpired, clearSessionExpired } = useAuth();
@@ -86,6 +87,7 @@ function MainLayout() {
           {activeTab === 'req-metales' && (
             <ReqMetalesView initialPuertaSku={reqMetalesPuertaSku} />
           )}
+          {activeTab === 'listas-materiales' && <ListasMaterialesView />}
           {activeTab === 'forecast' && (
             <ForecastModuleView onNavigateRoot={(tab) => setActiveTab(tab)} />
           )}

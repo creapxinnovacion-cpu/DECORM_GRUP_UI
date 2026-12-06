@@ -31,7 +31,6 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { jsPDF } from 'jspdf';
 import {
   api,
   reqMetalApi,
@@ -39,6 +38,10 @@ import {
   getVersions,
   isSkuActivo,
 } from '../services/api';
+import {
+  downloadPdfMateriales,
+  downloadCsvMateriales,
+} from '../utils/materialesExport';
 import { useAuth } from '../context/AuthContext';
 import { useSmartPolling } from '../hooks/useSmartPolling';
 import SearchableSkuSelect from '../components/SearchableSkuSelect';
@@ -1199,107 +1202,27 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
       }
 
       if (formato === 'XLSX') {
-        const sep = ',';
-        const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        let csvRows = [];
-        if (mode === 'INDIVIDUAL') {
-          csvRows = [
-            ['Pedido', 'Puerta', 'SKU', 'Material', 'Cantidad', 'Unidad', 'Uso', 'Confirmada', 'Nota'].map(esc).join(sep),
-            ...lineasPuertaActiva.map((l) =>
-              [pedidoId, l.puerta_id, l.sku, l.material, l.cantidad, l.unidad, l.uso, l.confirmada, l.nota || '']
-                .map(esc)
-                .join(sep)
-            ),
-          ];
-        } else {
-          csvRows = [
-            ['Pedido', 'SKU', 'Material', ...targetPuertas, 'Total', 'Confirmado', 'Falta', 'Unidad'].map(esc).join(sep),
-            ...consolidado.filas.map((f) =>
-              [
-                pedidoId,
-                f.sku,
-                f.material,
-                ...targetPuertas.map((pid) => f.porPuerta[pid] || 0),
-                f.total,
-                f.confirmado,
-                Math.max(0, Math.round((f.total - f.confirmado) * 100) / 100),
-                f.unidad,
-              ]
-                .map(esc)
-                .join(sep)
-            ),
-          ];
-        }
-        const blob = new Blob(['\uFEFF' + csvRows.join('\n')], {
-          type: 'text/csv;charset=utf-8;',
+        downloadCsvMateriales({
+          pedidoId,
+          mode,
+          puertasIds: targetPuertas,
+          filasIndividual: lineasPuertaActiva,
+          filasConsolidado: consolidado.filas,
+          capaFiltro: 'TODOS',
         });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${pedidoId}_Metales.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
         showToast(`✔ Pedido ${pedidoId} registrado en Req_Pedidos y descargado para Excel.`);
       } else if (formato === 'PDF') {
-        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
-        doc.setFontSize(14);
-        doc.setFont('helvetica', 'bold');
-        doc.text(`GRUPO DECORM — ${pedidoId} (REQUERIMIENTO DE METALES)`, 14, 16);
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'normal');
-        doc.text(
-          `Tipo: ${mode} | Puertas (${targetPuertas.length}): ${targetPuertas.join(', ')}`,
-          14,
-          23
-        );
-        doc.text(`Fecha: ${new Date().toLocaleString('es-SV')}`, 14, 28);
-
-        let y = 37;
-        doc.setFont('helvetica', 'bold');
-        doc.text('SKU', 14, y);
-        doc.text('Material', 40, y);
-        doc.text('Total', 142, y, { align: 'right' });
-        doc.text('Conf.', 160, y, { align: 'right' });
-        doc.text('Unidad', 165, y);
-        doc.line(14, y + 2, 200, y + 2);
-        y += 7;
-        doc.setFont('helvetica', 'normal');
-
-        const rowsPrint =
-          mode === 'INDIVIDUAL'
-            ? lineasPuertaActiva.map((l) => ({
-                sku: l.sku,
-                material: `${l.material} [${l.uso}]`,
-                total: l.cantidad,
-                confirmado: l.confirmada === 'SI' ? l.cantidad : 0,
-                unidad: l.unidad,
-              }))
-            : consolidado.filas;
-
-        rowsPrint.forEach((f) => {
-          if (y > 255) {
-            doc.addPage();
-            y = 20;
-          }
-          doc.text(String(f.sku || ''), 14, y);
-          doc.text(String(f.material || '').slice(0, 52), 40, y);
-          doc.text(String(f.total), 142, y, { align: 'right' });
-          doc.text(String(f.confirmado), 160, y, { align: 'right' });
-          doc.text(String(f.unidad || ''), 165, y);
-          y += 6;
+        downloadPdfMateriales({
+          pedidoId,
+          mode,
+          puertaInfo: puertaActiva,
+          puertasIds: targetPuertas,
+          filasIndividual: lineasPuertaActiva,
+          filasConsolidado: consolidado.filas,
+          totalesUnidad:
+            mode === 'INDIVIDUAL' ? subtotalesIndividual : consolidado.totalesUnidad,
+          capaFiltro: 'TODOS',
         });
-
-        y += 4;
-        doc.line(14, y, 200, y);
-        y += 6;
-        doc.setFont('helvetica', 'bold');
-        const resText =
-          mode === 'INDIVIDUAL'
-            ? formatResumenUnidades(subtotalesIndividual)
-            : formatResumenUnidades(consolidado.totalesUnidad);
-        doc.text(`Resumen por unidad: ${resText}`, 14, y);
-
-        doc.save(`${pedidoId}_Metales.pdf`);
         showToast(`✔ PDF ${pedidoId} generado y guardado en Req_Pedidos.`);
       }
     } catch (err) {

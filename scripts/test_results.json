@@ -123,5 +123,10 @@
     "test": "25. SDD-018 Hotfix Producción v4.8.1 (Timezone, BOM fcRead, Header-Safe y Semilla Real)",
     "status": "PASS",
     "details": "v4.8.1.0 validado y sincronizado en raíz/GuardianIA/Compras: redirección segura a repararSeguroV472, timezone explícito 18:30, fcRead_('bom'), m.tipo, createRow_ por encabezados y catálogo real en semilla Capa 3."
+  },
+  {
+    "test": "26. Vista Listas de Materiales (Individual/Consolidado/Historial) y PDF sin Recortes",
+    "status": "PASS",
+    "details": "Vista Listas de Materiales (solo lectura/exportación) y generador PDF con splitTextToSize + título dinámico por capa validados en ambas vistas."
   }
 ]

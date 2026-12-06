@@ -757,6 +757,72 @@ def test_sdd_018_v481_produccion():
 
     return "v4.8.1.0 validado y sincronizado en raíz/GuardianIA/Compras: redirección segura a repararSeguroV472, timezone explícito 18:30, fcRead_('bom'), m.tipo, createRow_ por encabezados y catálogo real en semilla Capa 3."
 
+# Test 26: Vista Listas de Materiales + Mejoras de PDF sin recorte (Frontend React)
+def test_listas_materiales_y_pdf_mejorado():
+    exp_path = os.path.join('UI_REACT', 'src', 'utils', 'materialesExport.js')
+    view_path = os.path.join('UI_REACT', 'src', 'views', 'ListasMaterialesView.jsx')
+    req_path = os.path.join('UI_REACT', 'src', 'views', 'ReqMetalesView.jsx')
+    sb_path = os.path.join('UI_REACT', 'src', 'components', 'Sidebar.jsx')
+    app_path = os.path.join('UI_REACT', 'src', 'App.jsx')
+
+    assert os.path.exists(exp_path), "Falta UI_REACT/src/utils/materialesExport.js"
+    assert os.path.exists(view_path), "Falta UI_REACT/src/views/ListasMaterialesView.jsx"
+
+    with open(exp_path, 'r', encoding='utf-8') as f:
+        exp = f.read()
+    for tok in [
+        'REQUERIMIENTO DE MATERIALES',
+        'REQUERIMIENTO DE METALES',
+        'REQUERIMIENTO DE HERRAJES',
+        'REQUERIMIENTO DE PINTURA',
+        'splitTextToSize',
+        '\\uFEFF',
+        'Filtro de capa:',
+        'Resumen por unidad:',
+    ]:
+        assert tok in exp, f"Falta {tok} en materialesExport.js"
+
+    with open(view_path, 'r', encoding='utf-8') as f:
+        vw = f.read()
+    for tok in [
+        'reqMetalApi.resumenGeneral',
+        'reqMetalApi.list',
+        'reqMetalApi.consolidar',
+        'reqMetalApi.exportar',
+        'reqMetalApi.pedidosList',
+        'Solo puertas con materiales guardados',
+        'Historial de Listas',
+        'snapshot_json',
+        'downloadPdfMateriales',
+        'downloadCsvMateriales',
+        'buildTsvMateriales',
+        'buildWhatsAppMateriales',
+    ]:
+        assert tok in vw, f"Falta {tok} en ListasMaterialesView.jsx"
+
+    # Restricción estricta: nunca crea movimientos ni toca inventario
+    for forbidden in ['createMovimiento', 'createMovimientosBatch', 'entregarAPuerta', 'createInsumosInstaladoresBatch', 'MOVIMIENTOSInsumosOperativo']:
+        assert forbidden not in vw, f"RESTRICCIÓN VIOLADA en ListasMaterialesView.jsx: {forbidden}"
+
+    # ReqMetalesView ya usa downloadPdfMateriales sin .slice(0, 52)
+    with open(req_path, 'r', encoding='utf-8') as f:
+        req = f.read()
+    assert 'downloadPdfMateriales' in req, "ReqMetalesView.jsx no usa downloadPdfMateriales"
+    assert '.slice(0, 52)' not in req, "ReqMetalesView.jsx aún recorta Material a 52 caracteres"
+
+    # Sidebar: debajo de req-metales en OPERAR
+    with open(sb_path, 'r', encoding='utf-8') as f:
+        sb = f.read()
+    idx_req = sb.index("id: 'req-metales'")
+    idx_lst = sb.index("id: 'listas-materiales'")
+    assert idx_lst > idx_req and 'Listas de Materiales' in sb, "Listas de Materiales debe ir debajo de Materiales / Puerta en Sidebar.jsx"
+
+    with open(app_path, 'r', encoding='utf-8') as f:
+        app_jsx = f.read()
+    assert "activeTab === 'listas-materiales'" in app_jsx and 'ListasMaterialesView' in app_jsx, "Falta montaje en App.jsx"
+
+    return "Vista Listas de Materiales (solo lectura/exportación) y generador PDF con splitTextToSize + título dinámico por capa validados en ambas vistas."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -784,6 +850,7 @@ run_test("22. v4.7.1 Importación Precios 3 Niveles (Seed + Lote + Inflación + 
 run_test("23. SDD-017 Depuración Integridad Stock, Kardex, Idempotencia y Saneamiento (v4.7.2)", test_sdd_017_integridad_stock_movimientos)
 run_test("24. SDD-018 Materiales 3 Capas, Costeo Real Estimado y Aprendizaje Diario IA (v4.8)", test_sdd_018_materiales_costeo_aprendizaje_ia)
 run_test("25. SDD-018 Hotfix Producción v4.8.1 (Timezone, BOM fcRead, Header-Safe y Semilla Real)", test_sdd_018_v481_produccion)
+run_test("26. Vista Listas de Materiales (Individual/Consolidado/Historial) y PDF sin Recortes", test_listas_materiales_y_pdf_mejorado)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

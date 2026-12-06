@@ -21,6 +21,7 @@ import {
   Hammer,
   Brain,
   Lightbulb,
+  FileDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -84,6 +85,11 @@ const MODULE_META = {
     title: 'Materiales y Costeo por Puerta (SDD-018)',
     desc: 'Captura de metales y herrajes por puerta, costeo real en 3 capas con consumibles AUTO y consolidado multi-puerta.',
     icon: Hammer,
+  },
+  'listas-materiales': {
+    title: 'Listas de Materiales (Descarga y Consolidados)',
+    desc: 'Consulta, filtra por capa (Metales, Herrajes, Pintura) y descarga listas individuales o consolidadas en PDF, Excel, TSV y WhatsApp.',
+    icon: FileDown,
   },
   'aprendizaje-ia': {
     title: 'Aprendizaje IA · Preguntas del Día (SDD-018)',

@@ -26,6 +26,7 @@ import {
   Brain,
   Hammer,
   Lightbulb,
+  FileDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, aprendizajeDiarioApi } from '../services/api';
@@ -74,6 +75,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
         { id: 'instaladores', label: 'Instaladores', shortLabel: 'Instal.', icon: Truck },
         { id: 'puertas', label: 'Puertas', shortLabel: 'Puertas', icon: DoorOpen },
         { id: 'req-metales', label: 'Materiales / Puerta', shortLabel: 'Materiales', icon: Hammer },
+        { id: 'listas-materiales', label: 'Listas de Materiales', shortLabel: 'Listas Mat.', icon: FileDown },
       ],
     },
     {
