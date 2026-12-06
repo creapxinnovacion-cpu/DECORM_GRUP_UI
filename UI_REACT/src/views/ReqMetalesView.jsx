@@ -53,10 +53,10 @@ const CAPA_CHIPS = [
 ];
 
 const DEFAULT_RECETA_CAPA3 = [
-  { receta_id: 'REC-0001', modelo: 'GENERAL', sku: 'ABR-001', descripcion: 'Disco de corte de metal 4.5"', cantidad_estandar: 4, unidad: 'disco', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
-  { receta_id: 'REC-0002', modelo: 'GENERAL', sku: 'ABR-003', descripcion: 'Lija grano 80 (limpieza y soldadura)', cantidad_estandar: 2, unidad: 'pliego', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
-  { receta_id: 'REC-0003', modelo: 'GENERAL', sku: 'ABR-002', descripcion: 'Lija fina 120/220 (acabado)', cantidad_estandar: 2, unidad: 'pliego', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
-  { receta_id: 'REC-0004', modelo: 'GENERAL', sku: 'SEL-008', descripcion: 'Silicón estructural / pegamento platina', cantidad_estandar: 0.35, unidad: 'unidad', condicion: 'SI_PLATINA', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0001', modelo: 'GENERAL', sku: 'ABR-001', descripcion: 'Disco de lija seco 127 mm Pferd grano 80 (velcro)', cantidad_estandar: 4, unidad: 'disco', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0002', modelo: 'GENERAL', sku: 'ABR-003', descripcion: 'Lija flexible multimaterial P80 230x280 mm (Fandeli)', cantidad_estandar: 2, unidad: 'pliego', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0003', modelo: 'GENERAL', sku: 'ABR-002', descripcion: 'Lija flexible multimaterial P320 230x280 mm (Fandeli)', cantidad_estandar: 2, unidad: 'pliego', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0004', modelo: 'GENERAL', sku: 'SEL-008', descripcion: 'Adhesivo híbrido blanco (Hi-Bond)', cantidad_estandar: 0.35, unidad: 'unidad', condicion: 'SI_PLATINA', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
   { receta_id: 'REC-0005', modelo: 'GENERAL', sku: 'PIN-031', descripcion: 'Pintura estándar según color de puerta', cantidad_estandar: 0.25, unidad: 'unidad', condicion: 'POR_COLOR', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
 ];
 

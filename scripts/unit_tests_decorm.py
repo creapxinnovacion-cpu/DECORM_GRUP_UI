@@ -721,6 +721,42 @@ def test_sdd_018_materiales_costeo_aprendizaje_ia():
 
     return "SDD-018 v4.8.0.0 validado: 3 Capas en Req_Metales, Costeo Real Estimado sin rebaja de stock (CA-01), fórmulas locale-safe (CA-06), Receta_Costeo_Puerta, Motor de Aprendizaje Diario 18:30 (Señales A-D + Groq/fallback) y vistas React completas."
 
+# Test 25: SDD-018 Hotfix Producción v4.8.1.0 (dicorms_backend_unificado_v4_8_1.js)
+def test_sdd_018_v481_produccion():
+    root_path = 'dicorms_backend_unificado_v4_8_1.js'
+    guard_path = os.path.join('GuardianIA', 'dicorms_backend_unificado_v4_8_1.js')
+    comp_path = os.path.join('Compras', 'dicorms_backend_unificado_v4_8_1.js')
+    assert os.path.exists(root_path), "Falta dicorms_backend_unificado_v4_8_1.js en raíz"
+    assert os.path.exists(guard_path), "Falta GuardianIA/dicorms_backend_unificado_v4_8_1.js"
+    assert os.path.exists(comp_path), "Falta Compras/dicorms_backend_unificado_v4_8_1.js"
+
+    with open(root_path, 'r', encoding='utf-8') as f:
+        b = f.read()
+    with open(guard_path, 'r', encoding='utf-8') as f:
+        assert f.read() == b, "GuardianIA/dicorms_backend_unificado_v4_8_1.js no coincide con la raíz"
+    with open(comp_path, 'r', encoding='utf-8') as f:
+        assert f.read() == b, "Compras/dicorms_backend_unificado_v4_8_1.js no coincide con la raíz"
+
+    for token in [
+        "VERSION: '4.8.1.0'",
+        "repararIntegridadStockV472_LEGACY_DESHABILITADA_",
+        ".inTimezone(SCRIPT_CONFIG.TIMEZONE)",
+        "{ username: 'trigger_1830', role: 'admin' }",
+        "fcRead_('bom').rows",
+        "String(m.tipo || m.tipo_movimiento || '').trim()",
+        "createRow_('agente_preguntas_aprendizaje'",
+        "Disco de lija seco 127 mm Pferd grano 80 (velcro)",
+        "Adhesivo híbrido blanco (Hi-Bond)",
+    ]:
+        assert token in b, f"Falta {token} en dicorms_backend_unificado_v4_8_1.js"
+
+    idx_s18 = b.index('SECCIÓN 18: SDD-018')
+    s18_s19 = b[idx_s18:]
+    for forbidden in ['executeInventoryTx_(', 'createMovimiento_(', "createRow_('movimientos'", "createRow_('compras'"]:
+        assert forbidden not in s18_s19, f"CA-01 VIOLADO en v4.8.1: {forbidden}"
+
+    return "v4.8.1.0 validado y sincronizado en raíz/GuardianIA/Compras: redirección segura a repararSeguroV472, timezone explícito 18:30, fcRead_('bom'), m.tipo, createRow_ por encabezados y catálogo real en semilla Capa 3."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -747,6 +783,7 @@ run_test("21. v4.6 Ajustes Medidas Puerta (Piso 6.5/7.0 cm, Tubo 11.5 cm) + Maes
 run_test("22. v4.7.1 Importación Precios 3 Niveles (Seed + Lote + Inflación + IA)", test_v471_importacion_precios_3_niveles)
 run_test("23. SDD-017 Depuración Integridad Stock, Kardex, Idempotencia y Saneamiento (v4.7.2)", test_sdd_017_integridad_stock_movimientos)
 run_test("24. SDD-018 Materiales 3 Capas, Costeo Real Estimado y Aprendizaje Diario IA (v4.8)", test_sdd_018_materiales_costeo_aprendizaje_ia)
+run_test("25. SDD-018 Hotfix Producción v4.8.1 (Timezone, BOM fcRead, Header-Safe y Semilla Real)", test_sdd_018_v481_produccion)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

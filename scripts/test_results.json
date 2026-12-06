@@ -118,5 +118,10 @@
     "test": "24. SDD-018 Materiales 3 Capas, Costeo Real Estimado y Aprendizaje Diario IA (v4.8)",
     "status": "PASS",
     "details": "SDD-018 v4.8.0.0 validado: 3 Capas en Req_Metales, Costeo Real Estimado sin rebaja de stock (CA-01), fórmulas locale-safe (CA-06), Receta_Costeo_Puerta, Motor de Aprendizaje Diario 18:30 (Señales A-D + Groq/fallback) y vistas React completas."
+  },
+  {
+    "test": "25. SDD-018 Hotfix Producción v4.8.1 (Timezone, BOM fcRead, Header-Safe y Semilla Real)",
+    "status": "PASS",
+    "details": "v4.8.1.0 validado y sincronizado en raíz/GuardianIA/Compras: redirección segura a repararSeguroV472, timezone explícito 18:30, fcRead_('bom'), m.tipo, createRow_ por encabezados y catálogo real en semilla Capa 3."
   }
 ]
