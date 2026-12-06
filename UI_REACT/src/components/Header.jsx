@@ -20,6 +20,7 @@ import {
   ClipboardList,
   Hammer,
   Brain,
+  Lightbulb,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -80,9 +81,14 @@ const MODULE_META = {
     icon: DoorOpen,
   },
   'req-metales': {
-    title: 'Requerimiento de Metales por Puerta (SDD-016)',
-    desc: 'Captura técnica por puerta, precarga BOM y consolidado multi-puerta (1 a N puertas).',
+    title: 'Materiales y Costeo por Puerta (SDD-018)',
+    desc: 'Captura de metales y herrajes por puerta, costeo real en 3 capas con consumibles AUTO y consolidado multi-puerta.',
     icon: Hammer,
+  },
+  'aprendizaje-ia': {
+    title: 'Aprendizaje IA · Preguntas del Día (SDD-018)',
+    desc: 'Preguntas diarias generadas a las 18:30 para calibrar receta de consumibles, BOM y reglas operativas sin afectar stock.',
+    icon: Lightbulb,
   },
   politicas: {
     title: 'Políticas de Compra por Cubeta (A/B)',

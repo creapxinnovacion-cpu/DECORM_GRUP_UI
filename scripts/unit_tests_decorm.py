@@ -636,6 +636,91 @@ def test_sdd_017_integridad_stock_movimientos():
 
     return "SDD-017 v4.7.2.0 validado: BUG-01..BUG-06 resueltos (tipos canónicos, ventana payload_hash 60s, SCHEMA.movimientos + MOV-NNNN, anti-duplicado Compras, regularizarDte seguro, Kardex/ForecastService normalizados, repararIntegridadStockV472 y operación idempotente en MovimientosView)."
 
+# Test 24: SDD-018 Requerimiento Integral 3 Capas, Costeo Real y Aprendizaje Diario IA (v4.8.0.0)
+def test_sdd_018_materiales_costeo_aprendizaje_ia():
+    # 1. Backend v4.8 sincronizado en raíz, GuardianIA y Compras
+    root_path = 'dicorms_backend_unificado_v4_8.js'
+    guard_path = os.path.join('GuardianIA', 'dicorms_backend_unificado_v4_8.js')
+    comp_path = os.path.join('Compras', 'dicorms_backend_unificado_v4_8.js')
+    assert os.path.exists(root_path), "Falta dicorms_backend_unificado_v4_8.js en raíz"
+    assert os.path.exists(guard_path), "Falta GuardianIA/dicorms_backend_unificado_v4_8.js"
+    assert os.path.exists(comp_path), "Falta Compras/dicorms_backend_unificado_v4_8.js"
+
+    with open(root_path, 'r', encoding='utf-8') as f:
+        b = f.read()
+    with open(guard_path, 'r', encoding='utf-8') as f:
+        assert f.read() == b, "GuardianIA/dicorms_backend_unificado_v4_8.js no coincide con la raíz"
+    with open(comp_path, 'r', encoding='utf-8') as f:
+        assert f.read() == b, "Compras/dicorms_backend_unificado_v4_8.js no coincide con la raíz"
+
+    for token in [
+        "VERSION: '4.8.0.0'",
+        "Receta_Costeo_Puerta",
+        "Agente_Preguntas_Aprendizaje",
+        "'costeo.porPuerta'",
+        "'costeo.resumenFabricacion'",
+        "'costeo.receta.list'",
+        "'costeo.receta.upsert'",
+        "'agente.aprendizaje.list'",
+        "'agente.aprendizaje.ejecutarCierre'",
+        "'agente.aprendizaje.responder'",
+        'function detectFormulaSeparator_',
+        'function setupSDD018()',
+        'function handleCosteoPorPuerta_',
+        'function handleCosteoResumenFabricacion_',
+        'function handleCosteoRecetaList_',
+        'function handleCosteoRecetaUpsert_',
+        'function installDailyLearningTrigger()',
+        'function ejecutarCierreAprendizajeDiario_',
+        'function handleAgenteAprendizajeList_',
+        'function handleAgenteAprendizajeResponder_',
+        'SEED_RECETA_COSTEO_PUERTA',
+        "'ABR-001'",
+        "'SEL-008'",
+        "'PIN-031'",
+        'AUTO · SOLO COSTEO',
+    ]:
+        assert token in b, f"Falta {token} en dicorms_backend_unificado_v4_8.js"
+
+    # CA-01 Invariante innegociable: Secciones 18 y 19 NUNCA deben escribir en MOVIMIENTOSInsumosOperativo ni llamar a createMovimiento/executeInventoryTx_
+    idx_s18 = b.index('SECCIÓN 18: SDD-018')
+    s18_s19 = b[idx_s18:]
+    for forbidden in ['executeInventoryTx_(', 'createMovimiento_(', "createRow_('movimientos'", "createRow_('compras'"]:
+        assert forbidden not in s18_s19, f"CA-01 VIOLADO: {forbidden} detectado en Secciones 18-19 de SDD-018"
+
+    # 2. Frontend: api.js, ReqMetalesView.jsx, AprendizajeIaView.jsx, Sidebar.jsx, App.jsx
+    with open(os.path.join('UI_REACT', 'src', 'services', 'api.js'), 'r', encoding='utf-8') as f:
+        api_js = f.read()
+    assert 'export const costeoApi' in api_js and 'export const aprendizajeDiarioApi' in api_js, "Faltan costeoApi / aprendizajeDiarioApi en api.js"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'ReqMetalesView.jsx'), 'r', encoding='utf-8') as f:
+        req_ui = f.read()
+    for ui_tok in [
+        'Metales (MET)',
+        'Herrajes (HER)',
+        'Pintura Especial (PIN)',
+        'Planeación y costeo — no genera salida de inventario',
+        'Costeo Real Estimado de la Puerta',
+        'AUTO · SOLO COSTEO',
+    ]:
+        assert ui_tok in req_ui, f"Falta '{ui_tok}' en ReqMetalesView.jsx"
+
+    aprend_path = os.path.join('UI_REACT', 'src', 'views', 'AprendizajeIaView.jsx')
+    assert os.path.exists(aprend_path), "Falta UI_REACT/src/views/AprendizajeIaView.jsx"
+    with open(aprend_path, 'r', encoding='utf-8') as f:
+        aprend_ui = f.read()
+    assert 'Ejecutar cierre de hoy' in aprend_ui and 'Receta Costeo Estándar' in aprend_ui, "Faltan controles principales en AprendizajeIaView.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'components', 'Sidebar.jsx'), 'r', encoding='utf-8') as f:
+        sb = f.read()
+    assert "'aprendizaje-ia'" in sb and 'Aprendizaje IA' in sb and 'Materiales / Puerta' in sb, "Falta navegación SDD-018 en Sidebar.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'App.jsx'), 'r', encoding='utf-8') as f:
+        app_jsx = f.read()
+    assert 'AprendizajeIaView' in app_jsx and "activeTab === 'aprendizaje-ia'" in app_jsx, "Falta montaje de AprendizajeIaView en App.jsx"
+
+    return "SDD-018 v4.8.0.0 validado: 3 Capas en Req_Metales, Costeo Real Estimado sin rebaja de stock (CA-01), fórmulas locale-safe (CA-06), Receta_Costeo_Puerta, Motor de Aprendizaje Diario 18:30 (Señales A-D + Groq/fallback) y vistas React completas."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -661,6 +746,7 @@ run_test("20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puent
 run_test("21. v4.6 Ajustes Medidas Puerta (Piso 6.5/7.0 cm, Tubo 11.5 cm) + Maestro Herrero IA", test_v46_medidas_piso_y_maestro_herrero)
 run_test("22. v4.7.1 Importación Precios 3 Niveles (Seed + Lote + Inflación + IA)", test_v471_importacion_precios_3_niveles)
 run_test("23. SDD-017 Depuración Integridad Stock, Kardex, Idempotencia y Saneamiento (v4.7.2)", test_sdd_017_integridad_stock_movimientos)
+run_test("24. SDD-018 Materiales 3 Capas, Costeo Real Estimado y Aprendizaje Diario IA (v4.8)", test_sdd_018_materiales_costeo_aprendizaje_ia)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

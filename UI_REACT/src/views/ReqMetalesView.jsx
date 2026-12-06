@@ -26,11 +26,16 @@ import {
   ArrowRight,
   PackageCheck,
   ListChecks,
+  DollarSign,
+  ShieldCheck,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import {
   api,
   reqMetalApi,
+  costeoApi,
   getVersions,
   isSkuActivo,
 } from '../services/api';
@@ -38,7 +43,92 @@ import { useAuth } from '../context/AuthContext';
 import { useSmartPolling } from '../hooks/useSmartPolling';
 import SearchableSkuSelect from '../components/SearchableSkuSelect';
 
-const USOS = ['Marco', 'Hoja', 'Refuerzo', 'Cerco-forro', 'Otro'];
+const USOS = ['Marco', 'Hoja', 'Refuerzo', 'Cerco-forro', 'Cerrajería / Herraje', 'Acabado / Pintura', 'Otro'];
+
+const CAPA_CHIPS = [
+  { id: 'MET', label: 'Metales (MET)', capa: 'METAL', defaultUso: 'Marco', placeholder: 'Buscar tubo, varilla, lámina, platina, ángulo...' },
+  { id: 'HER', label: 'Herrajes (HER)', capa: 'HERRAJE', defaultUso: 'Cerrajería / Herraje', placeholder: 'Buscar bisagra, cerradura, chapa, haladera, pasador...' },
+  { id: 'PIN', label: 'Pintura Especial (PIN)', capa: 'PINTURA_ESPECIAL', defaultUso: 'Acabado / Pintura', placeholder: 'Buscar pintura especial, acabado madera, epóxico...' },
+  { id: 'TODOS', label: 'Todos', capa: 'METAL', defaultUso: 'Marco', placeholder: 'Buscar metal, herraje o pintura en catálogo activo...' },
+];
+
+const DEFAULT_RECETA_CAPA3 = [
+  { receta_id: 'REC-0001', modelo: 'GENERAL', sku: 'ABR-001', descripcion: 'Disco de corte de metal 4.5"', cantidad_estandar: 4, unidad: 'disco', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0002', modelo: 'GENERAL', sku: 'ABR-003', descripcion: 'Lija grano 80 (limpieza y soldadura)', cantidad_estandar: 2, unidad: 'pliego', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0003', modelo: 'GENERAL', sku: 'ABR-002', descripcion: 'Lija fina 120/220 (acabado)', cantidad_estandar: 2, unidad: 'pliego', condicion: 'SIEMPRE', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0004', modelo: 'GENERAL', sku: 'SEL-008', descripcion: 'Silicón estructural / pegamento platina', cantidad_estandar: 0.35, unidad: 'unidad', condicion: 'SI_PLATINA', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+  { receta_id: 'REC-0005', modelo: 'GENERAL', sku: 'PIN-031', descripcion: 'Pintura estándar según color de puerta', cantidad_estandar: 0.25, unidad: 'unidad', condicion: 'POR_COLOR', origen_dato: 'ESTIMADO_INICIAL', confianza: 'MEDIA', activo: 'SI' },
+];
+
+function inferirCapaMaterial(capaRaw, skuRaw, chipId = 'MET') {
+  const c = String(capaRaw || '').trim().toUpperCase();
+  if (['METAL', 'HERRAJE', 'PINTURA_ESPECIAL', 'CONSUMIBLE_EST'].includes(c)) return c;
+  const s = String(skuRaw || '').trim().toUpperCase();
+  if (s.startsWith('HER-')) return 'HERRAJE';
+  if (s.startsWith('PIN-')) return 'PINTURA_ESPECIAL';
+  if (s.startsWith('MET-')) return 'METAL';
+  if (chipId === 'HER') return 'HERRAJE';
+  if (chipId === 'PIN') return 'PINTURA_ESPECIAL';
+  return 'METAL';
+}
+
+function getCapaBadgeStyle(capa) {
+  const c = String(capa || 'METAL').toUpperCase();
+  if (c === 'HERRAJE') {
+    return { label: 'HER', full: 'Herraje', cls: 'bg-violet-500/15 text-violet-300 border-violet-500/35' };
+  }
+  if (c === 'PINTURA_ESPECIAL') {
+    return { label: 'PIN', full: 'Pintura Esp.', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35' };
+  }
+  if (c === 'CONSUMIBLE_EST') {
+    return { label: 'AUTO', full: 'Consumible Est.', cls: 'bg-teal-500/15 text-teal-300 border-teal-500/35' };
+  }
+  return { label: 'MET', full: 'Metal', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' };
+}
+
+function formatUSD(n) {
+  return `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function evaluarCondicionLocal(condicion, puerta, tienePinturaEspecialManual) {
+  const cond = String(condicion || 'SIEMPRE').trim().toUpperCase();
+  if (cond === 'SIEMPRE') return true;
+  if (cond === 'SI_PLATINA') {
+    const plat = String(puerta?.platina || '').trim().toUpperCase();
+    return Boolean(plat && !['NO', 'N/A', 'NINGUNA', 'SIN PLATINA', '0'].includes(plat));
+  }
+  if (cond === 'SI_ABATIBLE') {
+    const txt = `${puerta?.vidrio || ''} ${puerta?.notas_tecnicas || ''} ${puerta?.modelo || ''}`.toUpperCase();
+    return txt.includes('ABATIBLE') || txt.includes('BATIENTE') || txt.includes('VENTANA');
+  }
+  if (cond === 'POR_COLOR') return !tienePinturaEspecialManual;
+  return false;
+}
+
+function resolvePinturaColorLocal(colorStr, costoMap, fallbackSku = 'PIN-031') {
+  const norm = String(colorStr || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  if (!norm) return fallbackSku;
+  const stop = new Set(['DE', 'LA', 'EL', 'Y', 'CON', 'SIN', 'EN', 'PUERTA', 'BALCON', 'COLOR']);
+  const tokens = norm.replace(/[^A-Z0-9\s]/g, ' ').split(/\s+/).filter((t) => t.length >= 3 && !stop.has(t));
+  if (!tokens.length) return fallbackSku;
+  let best = fallbackSku;
+  let bestScore = 0;
+  Object.keys(costoMap).forEach((sku) => {
+    if (!sku.startsWith('PIN-')) return;
+    const desc = String(costoMap[sku]?.descripcion || '')
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    let sc = 0;
+    tokens.forEach((tok) => { if (desc.includes(tok)) sc += tok.length; });
+    if (sc > bestScore) { bestScore = sc; best = sku; }
+  });
+  return best;
+}
 
 const ESTADOS_FABRICACION_CANON = ['Por fabricar', 'En proceso', 'En armado'];
 const ESTADOS_FABRICACION_NORM = ['POR FABRICAR', 'EN PROCESO', 'EN ARMADO', 'ARMADO'];
@@ -98,6 +188,7 @@ const EMPTY_FORM = {
   draft_id: '',
   sku: '',
   material: '',
+  capa: 'METAL',
   cantidad: '1',
   unidad: 'barra 6 m',
   uso: 'Marco',
@@ -146,7 +237,13 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
   // Borrador local por puerta (staging antes de pulsar "Guardar Registro")
   const [borradorPorPuerta, setBorradorPorPuerta] = useState({});
 
-  // Formulario captura / edición
+  // Formulario captura / edición (SDD-018: 3 Capas + Costeo Real)
+  const [capaFiltro, setCapaFiltro] = useState('MET'); // 'MET' | 'HER' | 'PIN' | 'TODOS'
+  const [recetaCosteo, setRecetaCosteo] = useState(DEFAULT_RECETA_CAPA3);
+  const [costeoBackend, setCosteoBackend] = useState(null);
+  const [loadingCosteo, setLoadingCosteo] = useState(false);
+  const [costeoAbierto, setCosteoAbierto] = useState(true);
+  const [mostrarCapa3Detalle, setMostrarCapa3Detalle] = useState(false);
   const [modoLibre, setModoLibre] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -164,12 +261,13 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
   const fetchAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [pRes, cRes, rRes, pedRes, genRes] = await Promise.all([
+      const [pRes, cRes, rRes, pedRes, genRes, recRes] = await Promise.all([
         api.getPuertas({ pageSize: 500 }).catch(() => ({ rows: [] })),
         api.getCatalogo({ pageSize: 500 }).catch(() => ({ rows: [] })),
         reqMetalApi.list().catch(() => ({ items: [], ultima_exportacion_por_puerta: {} })),
         reqMetalApi.pedidosList().catch(() => ({ items: [] })),
         reqMetalApi.resumenGeneral({ solo_etapa_fabricacion: true }).catch(() => null),
+        costeoApi.recetaList({ solo_activos: true }).catch(() => null),
       ]);
 
       setPuertasRaw(pRes?.rows || []);
@@ -182,6 +280,9 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
       );
       setPedidosHistorial(pedRes?.items || []);
       setResumenGeneralBackend(genRes && Array.isArray(genRes.puertas) ? genRes : null);
+      if (recRes?.items && recRes.items.length > 0) {
+        setRecetaCosteo(recRes.items);
+      }
     } catch (err) {
       console.error('Error cargando SDD-016 Req_Metales:', err);
     } finally {
@@ -267,14 +368,54 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
     });
   }, [puertasFabricacionBase, filtroTaller, filtroEstado, busqueda]);
 
-  // Catálogo filtrado a metales activos (SDD-015 + SDD-016)
-  const metalesCatalogo = useMemo(() => {
-    return catalogoRaw.filter((c) => {
-      if (!isSkuActivo(c)) return false;
+  // Catálogo filtrado por capa activa (SDD-018: Metales / Herrajes / Pintura Especial / Todos)
+  const catalogoPorCapa = useMemo(() => {
+    const activos = catalogoRaw.filter((c) => isSkuActivo(c));
+    if (capaFiltro === 'TODOS') return activos;
+    return activos.filter((c) => {
       const sku = String(c.sku || '').toUpperCase();
       const cat = String(c.categoria || '').toLowerCase();
-      return sku.startsWith('MET-') || cat.includes('metal') || cat.includes('estructura');
+      const desc = String(c.descripcion || '').toLowerCase();
+      if (capaFiltro === 'MET') {
+        return sku.startsWith('MET-') || cat.includes('metal') || cat.includes('estructura');
+      }
+      if (capaFiltro === 'HER') {
+        return (
+          sku.startsWith('HER-') ||
+          cat.includes('herraje') ||
+          cat.includes('cerraj') ||
+          cat.includes('chapa') ||
+          desc.includes('bisagra') ||
+          desc.includes('cerradura') ||
+          desc.includes('haladera')
+        );
+      }
+      if (capaFiltro === 'PIN') {
+        return sku.startsWith('PIN-') || cat.includes('pintura') || cat.includes('acabado');
+      }
+      return true;
     });
+  }, [catalogoRaw, capaFiltro]);
+
+  // Mapa rápido de costos de valoración desde Catálogo!V (solo lectura)
+  const costoCatalogoMap = useMemo(() => {
+    const map = {};
+    catalogoRaw.forEach((c) => {
+      const sku = String(c.sku || '').trim().toUpperCase();
+      if (!sku) return;
+      const costo =
+        Number(c.costo_valoracion || 0) ||
+        Number(c.pmp || 0) ||
+        Number(c.precio_ref_neto || 0) ||
+        0;
+      map[sku] = {
+        sku,
+        descripcion: c.descripcion || sku,
+        unidad: c.unidad_compra || c.unidad || 'unidad',
+        costo_unit: costo,
+      };
+    });
+    return map;
   }, [catalogoRaw]);
 
   const puertaActiva = useMemo(() => {
@@ -305,6 +446,168 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
     if (!puertaActiva) return [];
     return borradorPorPuerta[puertaActiva.sku_puerta] || [];
   }, [borradorPorPuerta, puertaActiva]);
+
+  // Consultar costeo oficial del backend v4.8 para la puerta activa (sin afectar stock)
+  useEffect(() => {
+    let cancelled = false;
+    if (!puertaActiva?.sku_puerta) {
+      setCosteoBackend(null);
+      return;
+    }
+    setLoadingCosteo(true);
+    costeoApi
+      .porPuerta(puertaActiva.sku_puerta)
+      .then((res) => {
+        if (!cancelled && res?.ok) setCosteoBackend(res);
+      })
+      .catch(() => {
+        if (!cancelled) setCosteoBackend(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCosteo(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [puertaActiva?.sku_puerta, lineasPuertaActiva.length]);
+
+  // Cálculo de costeo real estimado en 3 capas (usa backend v4.8 si no hay borrador pendiente,
+  // y espejo en vivo instantáneo cuando el usuario agrega líneas al borrador o GAS está en v4.7)
+  const calcularCosteoLocalPuerta = useCallback(
+    (puertaObj, lineasList) => {
+      if (!puertaObj) return null;
+      const unidades = Math.max(1, Number(puertaObj.unidades || 1));
+      const modeloPuerta = String(puertaObj.modelo || '').trim().toUpperCase();
+      const metales = [];
+      const herrajes = [];
+      const consumibles_est = [];
+      const alertasMap = {};
+      let costo_metales = 0;
+      let costo_herrajes = 0;
+      let costo_consumibles_est = 0;
+      let pintura_especial_manual = false;
+
+      const addAlerta = (sku, material, capa) => {
+        const k = String(sku || material || '').toUpperCase();
+        if (!k || alertasMap[k]) return;
+        alertasMap[k] = {
+          sku: sku || 'NUEVO',
+          material: material || sku,
+          capa,
+          motivo: 'Sin precio de valoración en Catálogo ($0.00)',
+        };
+      };
+
+      (lineasList || []).forEach((l) => {
+        const sku = String(l.sku || 'NUEVO').trim().toUpperCase();
+        const capa = inferirCapaMaterial(l.capa, sku);
+        const cant = Number(l.cantidad || 0);
+        const cat = costoCatalogoMap[sku];
+        const costoUnit = (cat && cat.costo_unit > 0 ? cat.costo_unit : Number(l.costo_unit_ref || 0)) || 0;
+        const subtotal = Math.round(cant * costoUnit * 100) / 100;
+        if (capa === 'PINTURA_ESPECIAL') pintura_especial_manual = true;
+        if (!(costoUnit > 0)) addAlerta(sku, l.material || cat?.descripcion || sku, capa);
+
+        const item = {
+          sku,
+          material: l.material || cat?.descripcion || sku,
+          capa,
+          cantidad: cant,
+          unidad: l.unidad || cat?.unidad || 'unidad',
+          costo_unit: costoUnit,
+          subtotal,
+          sin_precio: !(costoUnit > 0),
+        };
+        if (capa === 'METAL') {
+          metales.push(item);
+          costo_metales += subtotal;
+        } else {
+          herrajes.push(item);
+          costo_herrajes += subtotal;
+        }
+      });
+
+      const recetaPorSku = {};
+      (recetaCosteo || DEFAULT_RECETA_CAPA3).forEach((rec) => {
+        if (String(rec.activo || 'SI').toUpperCase() === 'NO') return;
+        const recMod = String(rec.modelo || 'GENERAL').trim().toUpperCase();
+        if (recMod !== 'GENERAL' && recMod !== modeloPuerta) return;
+        const skuKey = String(rec.sku || '').trim().toUpperCase();
+        if (!skuKey) return;
+        const prev = recetaPorSku[skuKey];
+        if (!prev || (recMod === modeloPuerta && String(prev.modelo || '').toUpperCase() === 'GENERAL')) {
+          recetaPorSku[skuKey] = rec;
+        }
+      });
+
+      Object.keys(recetaPorSku).forEach((skuKey) => {
+        const rec = recetaPorSku[skuKey];
+        if (!evaluarCondicionLocal(rec.condicion, puertaObj, pintura_especial_manual)) return;
+        const cond = String(rec.condicion || 'SIEMPRE').trim().toUpperCase();
+        const skuEfectivo =
+          cond === 'POR_COLOR'
+            ? resolvePinturaColorLocal(puertaObj.color, costoCatalogoMap, skuKey)
+            : skuKey;
+        const cat = costoCatalogoMap[skuEfectivo] || costoCatalogoMap[skuKey];
+        const costoUnit = (cat && cat.costo_unit) || Number(rec.costo_unit_catalogo || 0) || 0;
+        const cantBase = Number(rec.cantidad_estandar || 0);
+        const cantTotal = Math.round(cantBase * unidades * 1000) / 1000;
+        const subtotal = Math.round(cantTotal * costoUnit * 100) / 100;
+        const descFinal = cat?.descripcion || rec.descripcion || skuEfectivo;
+        if (!(costoUnit > 0)) addAlerta(skuEfectivo, descFinal, 'CONSUMIBLE_EST');
+
+        consumibles_est.push({
+          receta_id: rec.receta_id,
+          sku: skuEfectivo,
+          material: descFinal,
+          capa: 'CONSUMIBLE_EST',
+          condicion: cond,
+          cantidad: cantTotal,
+          unidad: rec.unidad || cat?.unidad || 'unidad',
+          costo_unit: costoUnit,
+          subtotal,
+          origen_dato: rec.origen_dato || 'ESTIMADO_INICIAL',
+          etiqueta: 'AUTO · SOLO COSTEO',
+          sin_precio: !(costoUnit > 0),
+        });
+        costo_consumibles_est += subtotal;
+      });
+
+      costo_metales = Math.round(costo_metales * 100) / 100;
+      costo_herrajes = Math.round(costo_herrajes * 100) / 100;
+      costo_consumibles_est = Math.round(costo_consumibles_est * 100) / 100;
+      const costo_directo_total = Math.round((costo_metales + costo_herrajes + costo_consumibles_est) * 100) / 100;
+
+      return {
+        puerta_id: puertaObj.sku_puerta || puertaObj.puerta_id,
+        unidades,
+        metales,
+        herrajes,
+        consumibles_est,
+        costo_metales,
+        costo_herrajes,
+        costo_consumibles_est,
+        costo_directo_total,
+        costo_por_unidad: Math.round((costo_directo_total / unidades) * 100) / 100,
+        alertas_sin_precio: Object.values(alertasMap),
+        pintura_especial_manual,
+        afecta_inventario: false,
+      };
+    },
+    [costoCatalogoMap, recetaCosteo]
+  );
+
+  const costeoPuertaActivo = useMemo(() => {
+    if (!puertaActiva) return null;
+    if (
+      borradorActual.length === 0 &&
+      costeoBackend &&
+      costeoBackend.puerta_id === puertaActiva.sku_puerta
+    ) {
+      return costeoBackend;
+    }
+    return calcularCosteoLocalPuerta(puertaActiva, [...lineasPuertaActiva, ...borradorActual]);
+  }, [puertaActiva, borradorActual, costeoBackend, lineasPuertaActiva, calcularCosteoLocalPuerta]);
 
   const totalBorradoresGlobales = useMemo(() => {
     return Object.values(borradorPorPuerta).reduce((acc, arr) => acc + (arr?.length || 0), 0);
@@ -509,11 +812,20 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
       return;
     }
     setModoLibre(false);
+    const capaDet = inferirCapaMaterial('', item.sku, capaFiltro);
+    const defaultUso =
+      capaDet === 'HERRAJE'
+        ? 'Cerrajería / Herraje'
+        : capaDet === 'PINTURA_ESPECIAL'
+        ? 'Acabado / Pintura'
+        : form.uso || 'Marco';
     setForm((f) => ({
       ...f,
       sku: item.sku,
       material: item.descripcion || item.sku,
-      unidad: item.unidad_compra || item.unidad || 'barra 6 m',
+      capa: capaDet,
+      uso: defaultUso,
+      unidad: item.unidad_compra || item.unidad || (capaDet === 'METAL' ? 'barra 6 m' : 'unidad'),
     }));
   };
 
@@ -522,7 +834,7 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
     e.preventDefault();
     if (!puertaActiva) return;
     if (!form.material.trim()) {
-      showToast('Selecciona o escribe el material metálico antes de agregar.', 'error');
+      showToast('Selecciona o escribe el material antes de agregar.', 'error');
       return;
     }
     const cantNum = Number(form.cantidad);
@@ -532,6 +844,8 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
     }
 
     const pid = puertaActiva.sku_puerta;
+    const skuFinal = modoLibre ? 'NUEVO' : form.sku || 'NUEVO';
+    const capaFinal = inferirCapaMaterial(form.capa, skuFinal, capaFiltro);
 
     // Caso A: Edición de una línea ya guardada en Sheets -> actualizar en backend
     if (form.req_id) {
@@ -539,18 +853,19 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
       try {
         await reqMetalApi.upsert(pid, {
           req_id: form.req_id,
-          sku: modoLibre ? 'NUEVO' : form.sku || 'NUEVO',
+          sku: skuFinal,
           material: form.material.trim(),
+          capa: capaFinal,
           cantidad: cantNum,
-          unidad: form.unidad.trim() || 'barra 6 m',
+          unidad: form.unidad.trim() || (capaFinal === 'METAL' ? 'barra 6 m' : 'unidad'),
           uso: form.uso,
           nota: form.nota.trim(),
           confirmada: form.confirmada,
         });
-        setForm(EMPTY_FORM);
+        setForm({ ...EMPTY_FORM, capa: CAPA_CHIPS.find((c) => c.id === capaFiltro)?.capa || 'METAL' });
         setModoLibre(false);
         await fetchAll(true);
-        showToast(`✔ Línea ${form.req_id} actualizada en Sheets.`);
+        showToast(`✔ Línea ${form.req_id} actualizada en Sheets (sin afectar inventario).`);
       } catch (err) {
         showToast(err?.message || 'Error al actualizar la línea.', 'error');
       } finally {
@@ -563,10 +878,11 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
     const nuevaLineaDraft = {
       draft_id: form.draft_id || `DRAFT-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       puerta_id: pid,
-      sku: modoLibre ? 'NUEVO' : form.sku || 'NUEVO',
+      sku: skuFinal,
       material: form.material.trim(),
+      capa: capaFinal,
       cantidad: Math.round(cantNum * 100) / 100,
-      unidad: form.unidad.trim() || 'barra 6 m',
+      unidad: form.unidad.trim() || (capaFinal === 'METAL' ? 'barra 6 m' : 'unidad'),
       uso: form.uso,
       nota: form.nota.trim(),
       confirmada: form.confirmada ? 'SI' : 'NO',
@@ -580,7 +896,8 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
       return { ...prev, [pid]: next };
     });
 
-    setForm(EMPTY_FORM);
+    const activeChip = CAPA_CHIPS.find((c) => c.id === capaFiltro) || CAPA_CHIPS[0];
+    setForm({ ...EMPTY_FORM, capa: activeChip.capa, uso: activeChip.defaultUso });
     setModoLibre(false);
     setTabSalida('INDIVIDUAL');
     showToast(
@@ -609,9 +926,11 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
     // Si el usuario tiene algo cargado en el formulario y aún no pulsó "+ Agregar a la lista", incluirlo automáticamente
     const lineasAGuardar = [...(borradorPorPuerta[pid] || [])];
     if (!form.req_id && !form.draft_id && form.material.trim() && Number(form.cantidad) > 0) {
+      const skuAuto = modoLibre ? 'NUEVO' : form.sku || 'NUEVO';
       lineasAGuardar.push({
-        sku: modoLibre ? 'NUEVO' : form.sku || 'NUEVO',
+        sku: skuAuto,
         material: form.material.trim(),
+        capa: inferirCapaMaterial(form.capa, skuAuto, capaFiltro),
         cantidad: Math.round(Number(form.cantidad) * 100) / 100,
         unidad: form.unidad.trim() || 'barra 6 m',
         uso: form.uso,
@@ -621,7 +940,7 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
     }
 
     if (lineasAGuardar.length === 0) {
-      showToast('Agrega al menos un material metálico antes de guardar el registro.', 'error');
+      showToast('Agrega al menos un material antes de guardar el registro.', 'error');
       return;
     }
 
@@ -630,6 +949,7 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
       const payloadLineas = lineasAGuardar.map((l) => ({
         sku: l.sku,
         material: l.material,
+        capa: inferirCapaMaterial(l.capa, l.sku, capaFiltro),
         cantidad: Number(l.cantidad),
         unidad: l.unidad,
         uso: l.uso,
@@ -1027,16 +1347,20 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
               <span className="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30">
                 <Hammer className="w-5 h-5" />
               </span>
-              <span>Requerimiento de Metales por Puerta</span>
+              <span>Materiales y Costeo / Puerta</span>
               <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
-                SDD-016 · Solo Fabricación
+                SDD-018 · 3 Capas
+              </span>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Planeación y costeo — no genera salida de inventario</span>
               </span>
             </h1>
             <p className="text-xs text-slate-400 mt-1">
-              Muestra únicamente puertas en{' '}
+              Muestra puertas en{' '}
               <strong className="text-slate-200">Por fabricar</strong>,{' '}
               <strong className="text-orange-300">En proceso</strong> y{' '}
-              <strong className="text-amber-300">En armado</strong>. Asigna metales y especificaciones, guarda el registro y consulta el panorama general.
+              <strong className="text-amber-300">En armado</strong>. Asigna metales (Capa 1), herrajes y pinturas especiales (Capa 2) y visualiza el costeo directo real con consumibles estándar automáticos (Capa 3).
             </p>
           </div>
 
@@ -1338,7 +1662,20 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {(() => {
+                            const est = calcularCosteoLocalPuerta(p, lns);
+                            if (!est) return null;
+                            return (
+                              <span
+                                className="font-mono text-xs font-black text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-lg inline-flex items-center gap-1"
+                                title="Costeo directo estimado (3 capas: Metales + Herrajes + Consumibles AUTO)"
+                              >
+                                <DollarSign className="w-3.5 h-3.5" />
+                                {formatUSD(est.costo_directo_total)}
+                              </span>
+                            );
+                          })()}
                           <span className="font-mono text-xs font-bold text-teal-300 bg-teal-500/10 border border-teal-500/30 px-2.5 py-1 rounded-lg">
                             {p.resumen_unidades_texto || formatResumenUnidades(p.resumen_unidades)}
                           </span>
@@ -1777,13 +2114,13 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                     onSubmit={handleAgregarALista}
                     className="p-4 rounded-xl bg-slate-950/75 border border-slate-800 space-y-3"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
                         {form.req_id
                           ? `Editando línea guardada ${form.req_id}`
                           : form.draft_id
                           ? 'Editando línea pendiente en lista'
-                          : `Asignar material metálico a ${puertaActiva.sku_puerta}`}
+                          : `Asignar material a ${puertaActiva.sku_puerta}`}
                       </span>
                       <div className="flex items-center gap-2">
                         <button
@@ -1802,7 +2139,7 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                               : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
                           }`}
                         >
-                          {modoLibre ? '← Usar Catálogo Metales' : '+ Material libre (NUEVO)'}
+                          {modoLibre ? '← Usar Catálogo' : '+ Material libre (NUEVO)'}
                         </button>
 
                         {(form.req_id || form.draft_id) && (
@@ -1821,17 +2158,62 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                       </div>
                     </div>
 
+                    {/* SDD-018: Chips de Capa de Material (Capa 1 Metales / Capa 2 Herrajes y Pintura Especial) */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+                        Capa:
+                      </span>
+                      {CAPA_CHIPS.map((chip) => {
+                        const active = capaFiltro === chip.id;
+                        return (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            onClick={() => {
+                              setCapaFiltro(chip.id);
+                              if (!form.req_id && !form.draft_id) {
+                                setForm((f) => ({
+                                  ...f,
+                                  sku: modoLibre ? 'NUEVO' : '',
+                                  material: modoLibre ? f.material : '',
+                                  capa: chip.capa,
+                                  uso: chip.defaultUso,
+                                  unidad: chip.id === 'MET' ? 'barra 6 m' : 'unidad',
+                                }));
+                              }
+                            }}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition cursor-pointer ${
+                              active
+                                ? chip.id === 'HER'
+                                  ? 'bg-violet-500 text-slate-950 border-violet-400'
+                                  : chip.id === 'PIN'
+                                  ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                                  : chip.id === 'TODOS'
+                                  ? 'bg-slate-100 text-slate-950 border-white'
+                                  : 'bg-amber-500 text-slate-950 border-amber-400'
+                                : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                            }`}
+                          >
+                            {chip.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     {!modoLibre ? (
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-400 mb-1">
-                          Material de Catálogo (Metales — DataGrid) *
+                          Material de Catálogo ({CAPA_CHIPS.find((c) => c.id === capaFiltro)?.label || 'Catálogo'}) *
                         </label>
                         <SearchableSkuSelect
-                          items={metalesCatalogo}
+                          items={catalogoPorCapa}
                           value={form.sku}
                           onChange={handleSelectCatalogoMetal}
-                          placeholder="Buscar tubo, varilla, lámina, platina, ángulo..."
-                          title="Seleccionar Metal del Catálogo (DataGrid)"
+                          placeholder={
+                            CAPA_CHIPS.find((c) => c.id === capaFiltro)?.placeholder ||
+                            'Buscar en catálogo...'
+                          }
+                          title={`Seleccionar ${CAPA_CHIPS.find((c) => c.id === capaFiltro)?.label || 'Material'} del Catálogo`}
                           required={!modoLibre}
                         />
                       </div>
@@ -1912,15 +2294,21 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <label className="flex items-center gap-2 text-xs text-slate-300 font-semibold cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={form.confirmada}
-                          onChange={(e) => setForm({ ...form, confirmada: e.target.checked })}
-                          className="accent-amber-500"
-                        />
-                        <span>Cantidad confirmada por taller / maestro</span>
-                      </label>
+                      <div className="flex flex-col gap-1">
+                        <label className="flex items-center gap-2 text-xs text-slate-300 font-semibold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={form.confirmada}
+                            onChange={(e) => setForm({ ...form, confirmada: e.target.checked })}
+                            className="accent-amber-500"
+                          />
+                          <span>Cantidad confirmada por taller / maestro</span>
+                        </label>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
+                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>Planeación y costeo — no genera salida de inventario</span>
+                        </span>
+                      </div>
 
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -2008,6 +2396,172 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                         <span>Guardar Registro en Sheets ({countParaGuardar})</span>
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {/* SDD-018: TARJETA COLAPSABLE DE COSTEO REAL ESTIMADO EN 3 CAPAS */}
+                {costeoPuertaActivo && (
+                  <div className="rounded-xl border border-emerald-500/30 bg-slate-950/80 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setCosteoAbierto((prev) => !prev)}
+                      className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-900/60 transition cursor-pointer text-left"
+                    >
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                          <DollarSign className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <div className="text-xs font-black text-slate-100 flex items-center gap-2 flex-wrap">
+                            <span>Costeo Real Estimado de la Puerta</span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                              3 Capas · Solo Costeo
+                            </span>
+                            {loadingCosteo && (
+                              <RefreshCw className="w-3 h-3 animate-spin text-emerald-400" />
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Metales {formatUSD(costeoPuertaActivo.costo_metales)} + Herrajes/Pint. {formatUSD(costeoPuertaActivo.costo_herrajes)} + Consumibles AUTO {formatUSD(costeoPuertaActivo.costo_consumibles_est)}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <div className="text-base font-black font-mono text-emerald-400 leading-none">
+                            {formatUSD(costeoPuertaActivo.costo_directo_total)}
+                          </div>
+                          {costeoPuertaActivo.unidades > 1 && (
+                            <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                              {formatUSD(costeoPuertaActivo.costo_por_unidad)} / u. (×{costeoPuertaActivo.unidades})
+                            </div>
+                          )}
+                        </div>
+                        {costeoAbierto ? (
+                          <ChevronUp className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-slate-400" />
+                        )}
+                      </div>
+                    </button>
+
+                    {costeoAbierto && (
+                      <div className="px-4 pb-4 pt-2 border-t border-slate-800/80 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                          <div className="p-3 rounded-xl bg-amber-500/[0.06] border border-amber-500/25">
+                            <div className="text-[10px] font-bold uppercase text-amber-300">
+                              Capa 1 · Metales ({costeoPuertaActivo.metales.length})
+                            </div>
+                            <div className="text-base font-black font-mono text-slate-100 mt-1">
+                              {formatUSD(costeoPuertaActivo.costo_metales)}
+                            </div>
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-violet-500/[0.06] border border-violet-500/25">
+                            <div className="text-[10px] font-bold uppercase text-violet-300">
+                              Capa 2 · Herrajes / Pint. ({costeoPuertaActivo.herrajes.length})
+                            </div>
+                            <div className="text-base font-black font-mono text-slate-100 mt-1">
+                              {formatUSD(costeoPuertaActivo.costo_herrajes)}
+                            </div>
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-teal-500/[0.06] border border-teal-500/25">
+                            <div className="text-[10px] font-bold uppercase text-teal-300">
+                              Capa 3 · Consumibles AUTO ({costeoPuertaActivo.consumibles_est.length})
+                            </div>
+                            <div className="text-base font-black font-mono text-slate-100 mt-1">
+                              {formatUSD(costeoPuertaActivo.costo_consumibles_est)}
+                            </div>
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/40">
+                            <div className="text-[10px] font-bold uppercase text-emerald-300">
+                              Costo Directo Total
+                            </div>
+                            <div className="text-base font-black font-mono text-emerald-300 mt-1">
+                              {formatUSD(costeoPuertaActivo.costo_directo_total)}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Detalle desplegable de Capa 3 (AUTO · SOLO COSTEO) */}
+                        <div className="rounded-lg bg-slate-900/80 border border-slate-800 px-3 py-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setMostrarCapa3Detalle((v) => !v)}
+                              className="text-[11px] font-bold text-teal-300 hover:text-teal-200 flex items-center gap-1.5 cursor-pointer"
+                            >
+                              {mostrarCapa3Detalle ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                Ver consumibles estándar aplicados automáticamente ({costeoPuertaActivo.consumibles_est.length})
+                              </span>
+                            </button>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/30">
+                              AUTO · SOLO COSTEO (no entra a picking)
+                            </span>
+                          </div>
+
+                          {mostrarCapa3Detalle && (
+                            <div className="mt-2 pt-2 border-t border-slate-800 space-y-1.5">
+                              {costeoPuertaActivo.pintura_especial_manual && (
+                                <div className="text-[11px] text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 rounded-lg px-2.5 py-1.5">
+                                  Pintura especial cargada en Capa 2 — se omite la pintura estándar automática para no duplicar costo.
+                                </div>
+                              )}
+                              {costeoPuertaActivo.consumibles_est.map((c, idx) => (
+                                <div
+                                  key={`${c.sku}-${idx}`}
+                                  className="flex flex-wrap items-center justify-between gap-2 text-[11px] py-1 border-b border-slate-800/60 last:border-0"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="font-mono font-bold text-teal-300">{c.sku}</span>
+                                    <span className="text-slate-200 truncate">{c.material}</span>
+                                    <span className="text-[9px] uppercase px-1.5 py-0.2 rounded bg-slate-800 text-slate-400">
+                                      {c.condicion}
+                                    </span>
+                                  </div>
+                                  <div className="font-mono text-slate-300 whitespace-nowrap">
+                                    {c.cantidad} {c.unidad} × {formatUSD(c.costo_unit)} ={' '}
+                                    <strong className={c.sin_precio ? 'text-amber-400' : 'text-emerald-300'}>
+                                      {formatUSD(c.subtotal)}
+                                    </strong>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Alertas ámbar por SKUs sin precio ($0.00) */}
+                        {costeoPuertaActivo.alertas_sin_precio?.length > 0 && (
+                          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs space-y-1">
+                            <div className="font-black text-amber-300 flex items-center gap-1.5">
+                              <AlertTriangle className="w-4 h-4 shrink-0" />
+                              <span>
+                                {costeoPuertaActivo.alertas_sin_precio.length} material(es) con costo $0.00 en Catálogo (costeo incompleto)
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {costeoPuertaActivo.alertas_sin_precio.map((a) => (
+                                <span
+                                  key={`${a.sku}-${a.capa}`}
+                                  className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-500/30"
+                                >
+                                  {a.sku} · {a.material}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2137,7 +2691,17 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                                   className="bg-sky-500/[0.08] hover:bg-sky-500/15 border-l-2 border-l-sky-400 transition-colors"
                                 >
                                   <td className="py-2.5 px-3 font-mono font-bold text-sky-300 whitespace-nowrap">
-                                    <div>{d.sku}</div>
+                                    <div className="flex items-center gap-1.5">
+                                      <span>{d.sku}</span>
+                                      {(() => {
+                                        const cb = getCapaBadgeStyle(inferirCapaMaterial(d.capa, d.sku));
+                                        return (
+                                          <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${cb.cls}`}>
+                                            {cb.label}
+                                          </span>
+                                        );
+                                      })()}
+                                    </div>
                                     <span className="text-[9px] uppercase px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40">
                                       Sin guardar
                                     </span>
@@ -2181,6 +2745,7 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                                             draft_id: d.draft_id,
                                             sku: d.sku,
                                             material: d.material,
+                                            capa: inferirCapaMaterial(d.capa, d.sku),
                                             cantidad: String(d.cantidad),
                                             unidad: d.unidad,
                                             uso: d.uso || 'Marco',
@@ -2213,7 +2778,17 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                               return (
                                 <tr key={l.req_id} className="hover:bg-slate-800/40 transition-colors">
                                   <td className="py-2.5 px-3 font-mono font-bold text-amber-400 whitespace-nowrap">
-                                    {l.sku}
+                                    <div className="flex items-center gap-1.5">
+                                      <span>{l.sku}</span>
+                                      {(() => {
+                                        const cb = getCapaBadgeStyle(inferirCapaMaterial(l.capa, l.sku));
+                                        return (
+                                          <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${cb.cls}`}>
+                                            {cb.label}
+                                          </span>
+                                        );
+                                      })()}
+                                    </div>
                                   </td>
                                   <td className="py-2.5 px-3 font-semibold text-slate-100">
                                     {l.material}
@@ -2258,6 +2833,7 @@ export function ReqMetalesView({ initialPuertaSku = '' }) {
                                               draft_id: '',
                                               sku: l.sku,
                                               material: l.material,
+                                              capa: inferirCapaMaterial(l.capa, l.sku),
                                               cantidad: String(l.cantidad),
                                               unidad: l.unidad,
                                               uso: l.uso || 'Marco',

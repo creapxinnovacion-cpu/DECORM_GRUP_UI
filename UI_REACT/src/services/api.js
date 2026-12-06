@@ -863,6 +863,29 @@ export const preciosBatchApi = {
     apiRequest('precios.seedInicial', { umbral_inflacion_pct, requestId }, { requestId }),
 };
 
+// SDD-018 (v4.8): Costeo Real Estimado en 3 Capas y Receta Estándar de Consumibles
+// INVARIANTE: Planeación y costeo — NUNCA genera salidas ni modifica stock en inventario.
+export const costeoApi = {
+  porPuerta: (puerta_id) =>
+    apiRequest('costeo.porPuerta', { puerta_id }),
+  resumenFabricacion: (params = {}) =>
+    apiRequest('costeo.resumenFabricacion', params),
+  recetaList: (params = {}) =>
+    apiRequest('costeo.receta.list', params),
+  recetaUpsert: (payload, requestId = generateRequestId()) =>
+    apiRequest('costeo.receta.upsert', { ...payload, requestId }, { requestId }),
+};
+
+// SDD-018 (v4.8): Motor de Aprendizaje Diario IA (Preguntas del Día 18:30)
+export const aprendizajeDiarioApi = {
+  list: (params = {}) =>
+    apiRequest('agente.aprendizaje.list', params),
+  ejecutarCierre: (params = {}, requestId = generateRequestId()) =>
+    apiRequest('agente.aprendizaje.ejecutarCierre', { ...params, requestId }, { requestId }),
+  responder: (payload, requestId = generateRequestId()) =>
+    apiRequest('agente.aprendizaje.responder', { ...payload, requestId }, { requestId }),
+};
+
 export function getSkuEstadoCiclo(item) {
   if (!item) return 'ACTIVO';
   const ciclo = String(item.estado_ciclo || '').trim().toUpperCase();

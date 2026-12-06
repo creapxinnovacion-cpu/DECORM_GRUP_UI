@@ -21,6 +21,7 @@ import { MetalesPreciosView } from './views/MetalesPreciosView';
 import { SolicitudesView } from './views/SolicitudesView';
 import { ReglasAprendidasView } from './views/ReglasAprendidasView';
 import { ReqMetalesView } from './views/ReqMetalesView';
+import { AprendizajeIaView } from './views/AprendizajeIaView';
 
 function MainLayout() {
   const { sessionExpired, clearSessionExpired } = useAuth();
@@ -101,6 +102,7 @@ function MainLayout() {
           )}
           {activeTab === 'conciliacion' && <ConciliacionView />}
           {activeTab === 'prestamos' && <PrestamosView />}
+          {activeTab === 'aprendizaje-ia' && <AprendizajeIaView />}
           {activeTab === 'politicas' && <PoliticaSkuView />}
           {activeTab === 'control-error' && <ControlErrorView />}
           {activeTab === 'validar-bom' && <BomValidadorView />}

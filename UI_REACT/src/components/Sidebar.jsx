@@ -25,13 +25,15 @@ import {
   ClipboardList,
   Brain,
   Hammer,
+  Lightbulb,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../services/api';
+import { api, aprendizajeDiarioApi } from '../services/api';
 
 export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpenPasswordModal }) {
   const { user, logout } = useAuth();
   const [criticalCount, setCriticalCount] = useState(0);
+  const [pendingAprendizajeCount, setPendingAprendizajeCount] = useState(0);
   const [showMoreMobile, setShowMoreMobile] = useState(false);
 
   const esCristian = user && (
@@ -39,7 +41,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
     user.nombre?.toLowerCase().includes('cristian')
   );
 
-  // Obtener conteo de alertas críticas de abastecimiento (Badge rojo en Abastecimiento)
+  // Obtener conteo de alertas críticas de abastecimiento y preguntas IA pendientes (SDD-018)
   useEffect(() => {
     let isMounted = true;
     api
@@ -47,6 +49,14 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
       .then((res) => {
         if (isMounted && res?.resumen?.rojo !== undefined) {
           setCriticalCount(res.resumen.rojo);
+        }
+      })
+      .catch(() => {});
+    aprendizajeDiarioApi
+      .list({ estado: 'PENDIENTE' })
+      .then((res) => {
+        if (isMounted && res?.pendientes !== undefined) {
+          setPendingAprendizajeCount(Number(res.pendientes || 0));
         }
       })
       .catch(() => {});
@@ -63,7 +73,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
         { id: 'movimientos', label: 'Movimientos', shortLabel: 'Movs', icon: ArrowLeftRight },
         { id: 'instaladores', label: 'Instaladores', shortLabel: 'Instal.', icon: Truck },
         { id: 'puertas', label: 'Puertas', shortLabel: 'Puertas', icon: DoorOpen },
-        { id: 'req-metales', label: 'Metales / Puerta', shortLabel: 'Metales', icon: Hammer },
+        { id: 'req-metales', label: 'Materiales / Puerta', shortLabel: 'Materiales', icon: Hammer },
       ],
     },
     {
@@ -88,6 +98,13 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
         { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dash', icon: LayoutDashboard },
         { id: 'conciliacion', label: 'Conciliación', shortLabel: 'Concil.', icon: Scale },
         { id: 'prestamos', label: 'Préstamos', shortLabel: 'Prést.', icon: Wrench },
+        {
+          id: 'aprendizaje-ia',
+          label: 'Aprendizaje IA',
+          shortLabel: 'Aprend. IA',
+          icon: Lightbulb,
+          badge: pendingAprendizajeCount > 0 ? pendingAprendizajeCount : null,
+        },
       ],
     },
     {
