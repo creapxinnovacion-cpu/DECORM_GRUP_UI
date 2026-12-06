@@ -9712,3 +9712,144 @@ function limpiarComprasDuplicadasFreundV472() {
     eliminarComprasDuplicadasFreund: true,
   });
 }
+
+function repararSeguroV472() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const shMov = getSheet_('MOVIMIENTOSInsumosOperativo');
+    const shCat = getSheet_('Catalogo');
+    const shCom = getSheet_('Compras');
+    const colsMov = headerMap_(shMov, 1);
+
+    const cId = getColIdx_(colsMov, 'ID');
+    const cFecha = getColIdx_(colsMov, 'Fecha');
+    const cTipo = getColIdx_(colsMov, 'Tipo');
+    const cSku = getColIdx_(colsMov, 'SKU');
+    const cCant = getColIdx_(colsMov, 'Cantidad');
+    const cOrigen = getColIdx_(colsMov, 'origen');
+    const inputCols = Object.keys(SCHEMA.movimientos.inputs)
+      .map(function (k) { return getColIdx_(colsMov, SCHEMA.movimientos.inputs[k]); })
+      .filter(Boolean);
+
+    const lastRow = shMov.getLastRow();
+    const maxCol = Math.max(1, shMov.getLastColumn());
+    const vals = lastRow >= 2 ? shMov.getRange(2, 1, lastRow - 1, maxCol).getValues() : [];
+
+    // 1. Solo limpiar: (a) duplicados exactos del incidente 2026-12-06 ABR-001 x513 y (b) filas fantasma vacías
+    let vioIncidenteAbr513 = false;
+    for (let i = 0; i < vals.length; i++) {
+      const rNum = i + 2;
+      const r = vals[i];
+      const fechaRaw = cFecha ? r[cFecha - 1] : '';
+      const fechaStr = fechaRaw instanceof Date
+        ? Utilities.formatDate(fechaRaw, SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd')
+        : String(fechaRaw || '').trim().slice(0, 10);
+      const tipo = cTipo ? String(r[cTipo - 1] || '').trim() : '';
+      const sku = cSku ? String(r[cSku - 1] || '').trim().toUpperCase() : '';
+      const cant = cCant ? Number(r[cCant - 1] || 0) : 0;
+      const id = cId ? String(r[cId - 1] || '').trim() : '';
+      const origen = cOrigen ? String(r[cOrigen - 1] || '').trim() : '';
+
+      // Filas fantasma sin fecha ni SKU ni cantidad
+      if (!fechaStr && !sku && !(cant > 0)) {
+        if (id || origen) {
+          inputCols.forEach(function (ci) { shMov.getRange(rNum, ci).clearContent(); });
+          if (cId) shMov.getRange(rNum, cId).clearContent();
+        }
+        continue;
+      }
+
+      // Solo el triple disparo del 2026-12-06 (ABR-001 x 513): conservar la 1ra fila, limpiar 2da y 3ra
+      if (fechaStr === '2026-12-06' && sku === 'ABR-001' && cant === 513) {
+        if (vioIncidenteAbr513) {
+          inputCols.forEach(function (ci) { shMov.getRange(rNum, ci).clearContent(); });
+          if (cId) shMov.getRange(rNum, cId).clearContent();
+          continue;
+        }
+        vioIncidenteAbr513 = true;
+      }
+
+      // Normalizar 'Salida (Taller)' / 'Salida (Instalador)' -> 'Salida'
+      if (tipo && tipo.toLowerCase().indexOf('salida') === 0 && tipo !== 'Salida') {
+        shMov.getRange(rNum, cTipo).setValue('Salida');
+      }
+    }
+
+    // 2. Renumerar solo IDs duplicados o vacíos y sincronizar _SEQ
+    SpreadsheetApp.flush();
+    const postVals = lastRow >= 2 ? shMov.getRange(2, 1, lastRow - 1, maxCol).getValues() : [];
+    const seen = {};
+    const porRenumerar = [];
+    let maxSeq = 0;
+    for (let i = 0; i < postVals.length; i++) {
+      const rNum = i + 2;
+      const r = postVals[i];
+      const hasData = (cFecha && r[cFecha - 1] !== '' && r[cFecha - 1] !== null) || (cSku && String(r[cSku - 1] || '').trim() !== '');
+      if (!hasData) continue;
+      const id = String(r[cId - 1] || '').trim();
+      const m = /^MOV-(\d+)$/i.exec(id);
+      if (m && !seen[id.toUpperCase()]) {
+        seen[id.toUpperCase()] = true;
+        if (Number(m[1]) > maxSeq) maxSeq = Number(m[1]);
+      } else {
+        porRenumerar.push(rNum);
+      }
+    }
+    porRenumerar.forEach(function (rNum) {
+      maxSeq++;
+      shMov.getRange(rNum, cId).setValue('MOV-' + ('0000' + maxSeq).slice(-4));
+    });
+    const shSeq = getSheet_('_SEQ');
+    const seqData = shSeq.getDataRange().getValues();
+    const nowStr = Utilities.formatDate(new Date(), SCRIPT_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+    let seqRow = -1;
+    for (let s = 1; s < seqData.length; s++) {
+      if (String(seqData[s][0] || '').trim() === 'MOV') { seqRow = s + 1; break; }
+    }
+    if (seqRow === -1) shSeq.appendRow(['MOV', maxSeq, nowStr]);
+    else shSeq.getRange(seqRow, 2, 1, 2).setValues([[maxSeq, nowStr]]);
+
+    // 3. Auto-detectar separador de fórmulas (',' vs ';') probando en M4 antes de escribir en bloque
+    const maxRowCat = Math.max(1050, shCat.getLastRow());
+    const movBound = Math.max(5046, shMov.getMaxRows());
+    const comBound = Math.max(5050, shCom.getMaxRows());
+
+    function buildM(r, s) {
+      return '=IF($A' + r + '=""' + s + '0' + s +
+        'SUMIFS(MOVIMIENTOSInsumosOperativo!$G$2:$G$' + movBound + s + 'MOVIMIENTOSInsumosOperativo!$D$2:$D$' + movBound + s + '$A' + r + s + 'MOVIMIENTOSInsumosOperativo!$C$2:$C$' + movBound + s + '"Salida*")+' +
+        'SUMIFS(MOVIMIENTOSInsumosOperativo!$G$2:$G$' + movBound + s + 'MOVIMIENTOSInsumosOperativo!$D$2:$D$' + movBound + s + '$A' + r + s + 'MOVIMIENTOSInsumosOperativo!$C$2:$C$' + movBound + s + '"Ajuste (-)"))';
+    }
+    function buildQ(r, s) {
+      return '=IF(OR($A' + r + '=""' + s + 'P' + r + '="")' + s + '0' + s +
+        'SUMIFS(Compras!$G$2:$G$' + comBound + s + 'Compras!$C$2:$C$' + comBound + s + '$A' + r + s + 'Compras!$A$2:$A$' + comBound + s + '">"&P' + r + ')+' +
+        'SUMIFS(MOVIMIENTOSInsumosOperativo!$G$2:$G$' + movBound + s + 'MOVIMIENTOSInsumosOperativo!$D$2:$D$' + movBound + s + '$A' + r + s + 'MOVIMIENTOSInsumosOperativo!$C$2:$C$' + movBound + s + '"Devolución"' + s + 'MOVIMIENTOSInsumosOperativo!$B$2:$B$' + movBound + s + '">"&P' + r + ')+' +
+        'SUMIFS(MOVIMIENTOSInsumosOperativo!$G$2:$G$' + movBound + s + 'MOVIMIENTOSInsumosOperativo!$D$2:$D$' + movBound + s + '$A' + r + s + 'MOVIMIENTOSInsumosOperativo!$C$2:$C$' + movBound + s + '"Ajuste (+)"' + s + 'MOVIMIENTOSInsumosOperativo!$B$2:$B$' + movBound + s + '">"&P' + r + ')-' +
+        'SUMIFS(MOVIMIENTOSInsumosOperativo!$G$2:$G$' + movBound + s + 'MOVIMIENTOSInsumosOperativo!$D$2:$D$' + movBound + s + '$A' + r + s + 'MOVIMIENTOSInsumosOperativo!$C$2:$C$' + movBound + s + '"Salida*"' + s + 'MOVIMIENTOSInsumosOperativo!$B$2:$B$' + movBound + s + '">"&P' + r + ')-' +
+        'SUMIFS(MOVIMIENTOSInsumosOperativo!$G$2:$G$' + movBound + s + 'MOVIMIENTOSInsumosOperativo!$D$2:$D$' + movBound + s + '$A' + r + s + 'MOVIMIENTOSInsumosOperativo!$C$2:$C$' + movBound + s + '"Ajuste (-)"' + s + 'MOVIMIENTOSInsumosOperativo!$B$2:$B$' + movBound + s + '">"&P' + r + '))';
+    }
+
+    let sep = ',';
+    shCat.getRange('M4').setFormula(buildM(4, ','));
+    SpreadsheetApp.flush();
+    if (shCat.getRange('M4').getDisplayValue() === '#ERROR!') {
+      sep = ';';
+    }
+
+    const formulasM = [];
+    const formulasQ = [];
+    for (let r = 4; r <= maxRowCat; r++) {
+      formulasM.push([buildM(r, sep)]);
+      formulasQ.push([buildQ(r, sep)]);
+    }
+    const numRows = maxRowCat - 3;
+    shCat.getRange(4, 13, numRows, 1).setFormulas(formulasM);
+    shCat.getRange(4, 17, numRows, 1).setFormulas(formulasQ);
+
+    SpreadsheetApp.flush();
+    touchVersion('inventario');
+    Logger.log('Listo. Separador usado: "' + sep + '" | M4=' + shCat.getRange('M4').getDisplayValue() + ' | R4=' + shCat.getRange('R4').getDisplayValue());
+  } finally {
+    lock.releaseLock();
+  }
+}
