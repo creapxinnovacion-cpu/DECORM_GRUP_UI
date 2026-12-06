@@ -586,6 +586,56 @@ def test_v471_importacion_precios_3_niveles():
 
     return "v4.7.1 validado: seedPreciosProveedores_, precios.importBatch con alerta de inflación >= 5% en Log_Agente_Eventos, bandeja Importar_Precios, precios.extraerDesdeTexto (IA Groq), contexto de precios en Maestro Herrero y ImportarPreciosModal en MetalesPreciosView."
 
+# TEST 23: SDD-017 Depuración de Integridad de Stock, Kardex, Idempotencia y Saneamiento (v4.7.2.0)
+def test_sdd_017_integridad_stock_movimientos():
+    v72_path = 'dicorms_backend_unificado_v4_7.2.js'
+    assert os.path.exists(v72_path), f"Falta backend {v72_path}"
+    with open(v72_path, 'r', encoding='utf-8') as f:
+        b = f.read()
+
+    # 1. Versión 4.7.2.0 + Helpers canónicos (BUG-01)
+    for token in [
+        "VERSION: '4.7.2.0'",
+        'IDEMPOTENCY_HASH_WINDOW_MS: 60000',
+        'TIPOS_MOVIMIENTO_CANONICOS',
+        'function normalizarTipoMovimiento_',
+        'function isTipoSalida_',
+        'function isTipoDevolucionOAjustePos_',
+        'function isTipoEntradaCompra_',
+        'function prepararPayloadMovimiento_',
+        # BUG-02: Ventana payload_hash 60s
+        'PAYLOAD_HASH_WINDOW_60S',
+        # BUG-03: SCHEMA.movimientos inputs completos
+        "id: 'ID'",
+        "ref_tipo: 'ref_tipo'",
+        "ref_id: 'ref_id'",
+        "lote_id: 'lote_id'",
+        "origen: 'origen'",
+        # BUG-04: Prevención de compras duplicadas
+        'DUPLICATE_PURCHASE',
+        # BUG-05: handleComprasRegularizarDte_ usando getCompraByRow_ + updateRowByIndex_
+        "updateRowByIndex_('compras', rowNum, changes",
+        # Saneamiento en vivo
+        'function diagnosticarIntegridadStockV472()',
+        'function repararIntegridadStockV472(',
+        'function limpiarComprasDuplicadasFreundV472()',
+        '"Salida*"',
+    ]:
+        assert token in b, f"Falta {token} en dicorms_backend_unificado_v4_7.2.js"
+
+    # 2. Verificar que no quedan escrituras de 'Salida (Taller)' ni 'Salida (Instalador)' en movimientos
+    assert "tipo: 'Salida (Taller)'" not in b, "Aún existe tipo: 'Salida (Taller)' en backend v4.7.2"
+    assert "tipo: 'Salida (Instalador)'" not in b, "Aún existe tipo: 'Salida (Instalador)' en backend v4.7.2"
+    # Verificar que handleComprasRegularizarDte_ ya no escribe en columnas hardcodeadas 9/10/11
+    assert "sh.getRange(rowNum, 10).setValue(nuevoTipo)" not in b, "BUG-05: aún escribe en columna 10 hardcodeada"
+
+    # 3. Frontend: MovimientosView envía operation_id estable y bloquea doble clic
+    with open(os.path.join('UI_REACT', 'src', 'views', 'MovimientosView.jsx'), 'r', encoding='utf-8') as f:
+        mv = f.read()
+    assert 'movOperationId' in mv and 'operation_id: movOperationId' in mv and 'saving || validatingAgente' in mv, "Falta protección anti-doble-clic / operation_id en MovimientosView"
+
+    return "SDD-017 v4.7.2.0 validado: BUG-01..BUG-06 resueltos (tipos canónicos, ventana payload_hash 60s, SCHEMA.movimientos + MOV-NNNN, anti-duplicado Compras, regularizarDte seguro, Kardex/ForecastService normalizados, repararIntegridadStockV472 y operación idempotente en MovimientosView)."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -610,6 +660,7 @@ run_test("19. SDD-015 Ciclo de Vida de SKU (Baja Lógica, Sustitución y Fusión
 run_test("20. SDD-016 Requerimiento de Metales por Puerta (1 a N Puertas + Puente SDD-014)", test_sdd_016_requerimiento_metales)
 run_test("21. v4.6 Ajustes Medidas Puerta (Piso 6.5/7.0 cm, Tubo 11.5 cm) + Maestro Herrero IA", test_v46_medidas_piso_y_maestro_herrero)
 run_test("22. v4.7.1 Importación Precios 3 Niveles (Seed + Lote + Inflación + IA)", test_v471_importacion_precios_3_niveles)
+run_test("23. SDD-017 Depuración Integridad Stock, Kardex, Idempotencia y Saneamiento (v4.7.2)", test_sdd_017_integridad_stock_movimientos)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

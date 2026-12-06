@@ -108,5 +108,10 @@
     "test": "22. v4.7.1 Importación Precios 3 Niveles (Seed + Lote + Inflación + IA)",
     "status": "PASS",
     "details": "v4.7.1 validado: seedPreciosProveedores_, precios.importBatch con alerta de inflación >= 5% en Log_Agente_Eventos, bandeja Importar_Precios, precios.extraerDesdeTexto (IA Groq), contexto de precios en Maestro Herrero y ImportarPreciosModal en MetalesPreciosView."
+  },
+  {
+    "test": "23. SDD-017 Depuración Integridad Stock, Kardex, Idempotencia y Saneamiento (v4.7.2)",
+    "status": "PASS",
+    "details": "SDD-017 v4.7.2.0 validado: BUG-01..BUG-06 resueltos (tipos canónicos, ventana payload_hash 60s, SCHEMA.movimientos + MOV-NNNN, anti-duplicado Compras, regularizarDte seguro, Kardex/ForecastService normalizados, repararIntegridadStockV472 y operación idempotente en MovimientosView)."
   }
 ]

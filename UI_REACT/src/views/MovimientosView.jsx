@@ -37,9 +37,13 @@ export function MovimientosView() {
   const [catalogoItems, setCatalogoItems] = useState([]);
   const [puertas, setPuertas] = useState([]);
 
-  // Modal Normal Movement (Create)
+  // Modal Normal Movement (Create) — SDD-017: operation_id estable por apertura/edición
+  const genOpId = (prefix) =>
+    `OP-${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [movOperationId, setMovOperationId] = useState(() => genOpId('MOV'));
   const { validating: validatingAgente, guardianState, validarAccion, cerrarGuardianModal } = useAgenteGuardian();
   const [formData, setFormData] = useState({
     fecha: new Date().toISOString().split('T')[0],
@@ -51,6 +55,11 @@ export function MovimientosView() {
     observaciones: '',
     puerta_sku: '',
   });
+
+  // Regenerar operation_id solo cuando cambian los datos del movimiento
+  useEffect(() => {
+    setMovOperationId(genOpId('MOV'));
+  }, [formData.sku, formData.cantidad, formData.tipo, formData.taller_destino, formData.puerta_sku]);
 
   const isMaterialNoble = (sku) => {
     const s = String(sku || '').toUpperCase();
@@ -65,6 +74,7 @@ export function MovimientosView() {
   // Modal Entregar a Puerta
   const [showPuertaModal, setShowPuertaModal] = useState(false);
   const [savingPuerta, setSavingPuerta] = useState(false);
+  const [puertaOperationId, setPuertaOperationId] = useState(() => genOpId('PTA'));
   const [puertaFormData, setPuertaFormData] = useState({
     sku_puerta: '',
     sku: '',
@@ -72,6 +82,10 @@ export function MovimientosView() {
     entregado_a: '',
     observaciones: '',
   });
+
+  useEffect(() => {
+    setPuertaOperationId(genOpId('PTA'));
+  }, [puertaFormData.sku_puerta, puertaFormData.sku, puertaFormData.cantidad]);
 
   // Modal Consolidado por Operador (PDF / IMG)
   const [showConsolidadoModal, setShowConsolidadoModal] = useState(false);
@@ -104,32 +118,33 @@ export function MovimientosView() {
 
   const handleCreateMovimiento = async (e) => {
     e.preventDefault();
+    if (saving || validatingAgente) return; // SDD-017 BUG-02: bloqueo inmediato anti-doble-clic
     if (!formData.sku) {
       alert('Seleccione un SKU válido.');
       return;
     }
 
-    // Interceptación de Seguridad del Agente Guardián IA (SDD-014)
-    const decision = await validarAccion(
-      {
-        modulo: 'MOVIMIENTOS',
-        movimiento: formData,
-      },
-      {
-        onAjustar: (ajuste) => {
-          if (ajuste) {
-            setFormData((prev) => ({ ...prev, ...ajuste }));
-          }
-        },
-      }
-    );
-
-    if (!decision.ok) {
-      return; // Detenido por bloqueo o cancelación del usuario
-    }
-
     setSaving(true);
     try {
+      // Interceptación de Seguridad del Agente Guardián IA (SDD-014)
+      const decision = await validarAccion(
+        {
+          modulo: 'MOVIMIENTOS',
+          movimiento: formData,
+        },
+        {
+          onAjustar: (ajuste) => {
+            if (ajuste) {
+              setFormData((prev) => ({ ...prev, ...ajuste }));
+            }
+          },
+        }
+      );
+
+      if (!decision.ok) {
+        return; // Detenido por bloqueo o cancelación del usuario
+      }
+
       if (formData.puerta_sku) {
         await api.entregarAPuerta({
           sku_puerta: formData.puerta_sku,
@@ -139,11 +154,16 @@ export function MovimientosView() {
           entregado_a: formData.entregado_a,
           observaciones: formData.observaciones,
           fecha: formData.fecha,
+          operation_id: movOperationId,
         });
       } else {
-        await api.createMovimiento(formData);
+        await api.createMovimiento({
+          ...formData,
+          operation_id: movOperationId,
+        });
       }
       setShowModal(false);
+      setMovOperationId(genOpId('MOV'));
       setFormData({
         fecha: new Date().toISOString().split('T')[0],
         tipo: 'Salida',
@@ -210,15 +230,20 @@ export function MovimientosView() {
 
   const handleEntregarPuerta = async (e) => {
     e.preventDefault();
+    if (savingPuerta) return;
     if (!puertaFormData.sku_puerta || !puertaFormData.sku) {
       alert('Seleccione tanto la puerta como el SKU.');
       return;
     }
     setSavingPuerta(true);
     try {
-      await api.entregarAPuerta(puertaFormData);
+      await api.entregarAPuerta({
+        ...puertaFormData,
+        operation_id: puertaOperationId,
+      });
       alert('¡Insumo entregado y descontado para la puerta de producción!');
       setShowPuertaModal(false);
+      setPuertaOperationId(genOpId('PTA'));
       setPuertaFormData({
         sku_puerta: '',
         sku: '',
@@ -270,14 +295,20 @@ export function MovimientosView() {
               Consolidado por Operador (PDF / IMG)
             </button>
             <button
-              onClick={() => setShowPuertaModal(true)}
+              onClick={() => {
+                setPuertaOperationId(genOpId('PTA'));
+                setShowPuertaModal(true);
+              }}
               className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold text-xs rounded-xl border border-amber-500/30 shadow-md transition-all cursor-pointer"
             >
               <DoorOpen className="w-4 h-4" />
               Entregar a Puerta
             </button>
             <button
-              onClick={() => setShowModal(true)}
+              onClick={() => {
+                setMovOperationId(genOpId('MOV'));
+                setShowModal(true);
+              }}
               className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-xl shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -618,10 +649,10 @@ export function MovimientosView() {
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-lg shadow-amber-500/20 cursor-pointer"
+              disabled={saving || validatingAgente}
+              className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-lg shadow-amber-500/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {saving ? 'Guardando...' : 'Guardar Salida'}
+              {validatingAgente ? 'Validando con IA...' : saving ? 'Guardando...' : 'Guardar Movimiento'}
             </button>
           </div>
         </form>
