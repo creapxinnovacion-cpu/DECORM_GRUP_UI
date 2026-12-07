@@ -128,5 +128,10 @@
     "test": "26. Vista Listas de Materiales (Individual/Consolidado/Historial) y PDF sin Recortes",
     "status": "PASS",
     "details": "Vista Listas de Materiales (solo lectura/exportación) y generador PDF con splitTextToSize + título dinámico por capa validados en ambas vistas."
+  },
+  {
+    "test": "27. Adaptación Móvil-First (< 768px) UI_REACT + Lupa Stock + 5 Vistas Operativas",
+    "status": "PASS",
+    "details": "Móvil-first (<768px) validado: navegación 5 accesos + safe-area, Lupa Consulta Rápida de Stock, drawer Más, banner escritorio y tarjetas sin scroll horizontal en las 5 vistas operativas."
   }
 ]

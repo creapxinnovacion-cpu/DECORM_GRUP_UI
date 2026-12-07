@@ -437,8 +437,97 @@ export function InstaladoresView() {
         </span>
       </div>
 
-      {/* Table */}
-      <div className="bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+      {/* Tarjetas apiladas Móvil (< 768px) */}
+      <div className="md:hidden space-y-2.5">
+        {loading ? (
+          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl py-10 text-center text-slate-400 text-xs">
+            <RefreshCw className="w-6 h-6 animate-spin mx-auto text-amber-500 mb-2" />
+            Cargando insumos de instaladores...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="bg-slate-900/60 border border-slate-800 rounded-2xl py-10 text-center text-slate-500 text-xs">
+            No se encontraron registros de insumos para instaladores.
+          </div>
+        ) : (
+          filtered.map((item, idx) => (
+            <div
+              key={item._rowNumber || idx}
+              className={`p-3.5 rounded-2xl border bg-slate-900/90 space-y-2 ${
+                item.check ? 'border-emerald-500/35 bg-emerald-950/15' : 'border-slate-800'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleCheck(item)}
+                    className="mt-0.5 p-1 -m-1 text-amber-400 cursor-pointer shrink-0"
+                    title="Marcar verificación"
+                  >
+                    {item.check ? (
+                      <CheckSquare className="w-5 h-5 text-emerald-400" />
+                    ) : (
+                      <Square className="w-5 h-5 text-slate-600" />
+                    )}
+                  </button>
+                  <div className="min-w-0">
+                    <span className="font-mono font-black text-xs text-amber-400">
+                      {item.codigo || 'S/SKU'}
+                    </span>
+                    <div className="text-xs font-bold text-slate-100 leading-snug">
+                      {item.insumo}
+                    </div>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-700 font-mono font-black text-sm text-emerald-300 shrink-0">
+                  ×{item.cantidad}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px] pt-1 border-t border-slate-800/70">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 font-semibold truncate">
+                    <User className="w-3 h-3 text-amber-400 shrink-0" />
+                    {item.encargado_instalacion || '-'}
+                  </span>
+                  <span className="text-slate-500 truncate">
+                    {item.encargado_bodega || 'Bodega'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingItem(item);
+                      setEditFormData({
+                        codigo: item.codigo || '',
+                        insumo: item.insumo || '',
+                        cantidad: item.cantidad ?? 1,
+                        check: Boolean(item.check),
+                        encargado_instalacion: item.encargado_instalacion || '',
+                        encargado_bodega: item.encargado_bodega || 'Bodega Central',
+                      });
+                    }}
+                    className="p-1.5 text-amber-400 bg-amber-500/10 rounded-lg border border-amber-500/20"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleClear(item._rowNumber)}
+                    className="p-1.5 text-rose-400 bg-rose-500/10 rounded-lg border border-rose-500/20"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Table Escritorio (>= 768px) */}
+      <div className="hidden md:block bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950 text-slate-400 text-[10px] uppercase font-bold tracking-wider sticky top-0 border-b border-slate-800 z-10">

@@ -4,6 +4,8 @@ import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { LoginModal } from './components/LoginModal';
 import { CambiarPasswordModal } from './components/CambiarPasswordModal';
+import { QuickStockSearchModal } from './components/QuickStockSearchModal';
+import { Monitor } from 'lucide-react';
 import { DashboardView } from './views/DashboardView';
 import { CatalogoView } from './views/CatalogoView';
 import { ComprasView } from './views/ComprasView';
@@ -24,6 +26,20 @@ import { ReqMetalesView } from './views/ReqMetalesView';
 import { AprendizajeIaView } from './views/AprendizajeIaView';
 import { ListasMaterialesView } from './views/ListasMaterialesView';
 
+const DESKTOP_RECOMMENDED_TABS = new Set([
+  'catalogo',
+  'cotizaciones',
+  'compras',
+  'solicitudes',
+  'req-metales',
+  'conciliacion',
+  'politicas',
+  'control-error',
+  'validar-bom',
+  'metales-precios',
+  'reglas-aprendidas',
+]);
+
 function MainLayout() {
   const { sessionExpired, clearSessionExpired } = useAuth();
   const [activeTab, setActiveTab] = useState('movimientos'); // Acceso por defecto al taller
@@ -32,6 +48,8 @@ function MainLayout() {
   const [refreshing, setRefreshing] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showQuickStock, setShowQuickStock] = useState(false);
+  const [showMoreMobile, setShowMoreMobile] = useState(false);
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -56,6 +74,8 @@ function MainLayout() {
         onRefresh={handleRefresh}
         refreshing={refreshing}
         onOpenPasswordModal={() => setShowPasswordModal(true)}
+        showMoreMobile={showMoreMobile}
+        setShowMoreMobile={setShowMoreMobile}
       />
 
       {/* 2. Área Central de Contenido */}
@@ -67,13 +87,22 @@ function MainLayout() {
           refreshing={refreshing}
           onLoginClick={() => setShowLoginModal(true)}
           onOpenPasswordModal={() => setShowPasswordModal(true)}
+          onOpenQuickStock={() => setShowQuickStock(true)}
+          onOpenMoreDrawer={() => setShowMoreMobile(true)}
         />
 
         {/* Contenedor Principal con Scroll Independiente y padding inferior en móvil para no tapar con la barra */}
         <main
-          className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 py-5 pb-24 md:pb-8 w-full max-w-[1600px] mx-auto"
+          className="flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 md:py-5 pb-24 md:pb-6 w-full max-w-[1600px] mx-auto"
           key={refreshKey}
         >
+          {/* Aviso discreto móvil en vistas densas recomendadas para escritorio (sin bloquear lectura) */}
+          {DESKTOP_RECOMMENDED_TABS.has(activeTab) && (
+            <div className="md:hidden mb-3 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-bold text-amber-300 flex items-center gap-2">
+              <Monitor className="w-3.5 h-3.5 shrink-0" />
+              <span>Vista recomendada para escritorio — lectura habilitada en móvil.</span>
+            </div>
+          )}
           {activeTab === 'movimientos' && <MovimientosView />}
           {activeTab === 'instaladores' && <InstaladoresView />}
           {activeTab === 'puertas' && (
@@ -124,6 +153,12 @@ function MainLayout() {
             handleRefresh();
           }
         }}
+      />
+
+      {/* Modal de Consulta Rápida de Stock (Lupa Header Móvil) */}
+      <QuickStockSearchModal
+        isOpen={showQuickStock}
+        onClose={() => setShowQuickStock(false)}
       />
 
       {/* Modal de Cambio de Contraseñas (Exclusivo Cristian Cajul) */}

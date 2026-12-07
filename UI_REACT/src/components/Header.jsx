@@ -22,6 +22,8 @@ import {
   Brain,
   Lightbulb,
   FileDown,
+  Search,
+  Menu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -123,7 +125,15 @@ const MODULE_META = {
   },
 };
 
-export function Header({ activeTab, onRefresh, refreshing, onLoginClick, onOpenPasswordModal }) {
+export function Header({
+  activeTab,
+  onRefresh,
+  refreshing,
+  onLoginClick,
+  onOpenPasswordModal,
+  onOpenQuickStock,
+  onOpenMoreDrawer,
+}) {
   const { user } = useAuth();
   const meta = MODULE_META[activeTab] || MODULE_META.dashboard;
   const Icon = meta.icon;
@@ -134,9 +144,9 @@ export function Header({ activeTab, onRefresh, refreshing, onLoginClick, onOpenP
   );
 
   return (
-    <header className="h-14 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 shrink-0 px-4 sm:px-6 flex items-center justify-between z-20 select-none">
+    <header className="h-14 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 shrink-0 px-3 sm:px-6 flex items-center justify-between gap-2 z-20 select-none">
       {/* Título de la Página Activa */}
-      <div className="flex items-center gap-3 overflow-hidden">
+      <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
         {/* Logo GD en móvil */}
         <div className="md:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center font-black text-slate-950 text-xs shrink-0 shadow-sm">
           GD
@@ -146,7 +156,7 @@ export function Header({ activeTab, onRefresh, refreshing, onLoginClick, onOpenP
           <Icon className="w-4 h-4" />
         </div>
 
-        <div className="overflow-hidden">
+        <div className="overflow-hidden min-w-0">
           <h1 className="text-sm sm:text-base font-black text-slate-100 tracking-tight whitespace-nowrap truncate flex items-center gap-2">
             {meta.title}
           </h1>
@@ -157,19 +167,54 @@ export function Header({ activeTab, onRefresh, refreshing, onLoginClick, onOpenP
       </div>
 
       {/* Controles del lado derecho */}
-      <div className="flex items-center gap-2.5 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        {/* Lupa: Consulta Rápida de Stock (Móvil < 768px) */}
+        <button
+          type="button"
+          onClick={onOpenQuickStock}
+          title="Consulta Rápida de Stock"
+          aria-label="Consulta Rápida de Stock"
+          className="md:hidden flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/35 cursor-pointer"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+
         {/* Botón de Sincronización Rápida */}
         <button
           onClick={onRefresh}
           disabled={refreshing}
           title="Recargar datos de Google Sheets"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60 text-xs font-semibold transition cursor-pointer min-h-[38px]"
+          className="flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60 text-xs font-semibold transition cursor-pointer min-h-[36px] sm:min-h-[38px]"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-amber-400' : 'text-slate-400'}`} />
           <span className="hidden sm:inline">{refreshing ? 'Sincronizando' : 'Sincronizar'}</span>
         </button>
 
-        {/* Info de Usuario / Sesión */}
+        {/* Badge compacto Usuario/Rol en Móvil (< 640px) */}
+        {user && (
+          <div className="sm:hidden flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-950 border border-slate-800">
+            <span className="w-5 h-5 rounded-md bg-amber-500/20 text-amber-400 font-black text-[10px] flex items-center justify-center">
+              {user.username ? user.username.slice(0, 2).toUpperCase() : 'U'}
+            </span>
+            <span className="text-[10px] font-bold text-amber-300 uppercase max-w-[54px] truncate">
+              {user.role || 'user'}
+            </span>
+          </div>
+        )}
+
+        {/* Botón "Más" (Drawer deslizante vistas secundarias en móvil < 768px) */}
+        <button
+          type="button"
+          onClick={onOpenMoreDrawer}
+          title="Más módulos"
+          aria-label="Más módulos"
+          className="md:hidden flex items-center gap-1 px-2.5 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-bold cursor-pointer"
+        >
+          <Menu className="w-4 h-4 text-amber-400" />
+          <span>Más</span>
+        </button>
+
+        {/* Info de Usuario / Sesión (Desktop / Tablet >= 640px) */}
         {user ? (
           <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-800">
             <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-bold text-xs">

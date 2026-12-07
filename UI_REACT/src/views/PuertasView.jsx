@@ -830,7 +830,43 @@ export function PuertasView({ onOpenReqMetales } = {}) {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* Filtros horizontales desplazables en móvil (< 768px) */}
+          <div className="md:hidden space-y-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              {['Todos', 'Santa Ana', 'Sonsonate', 'Taller Central'].map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setFilterTaller(t)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border shrink-0 transition cursor-pointer ${
+                    filterTaller === t
+                      ? 'bg-sky-500 text-slate-950 border-sky-400'
+                      : 'bg-slate-950 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  {t === 'Todos' ? 'Todos talleres' : t}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              {['Todos', ...ESTADOS_PUERTA].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setFilterEstado(st)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border shrink-0 transition cursor-pointer ${
+                    filterEstado === st
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-950 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="hidden md:flex flex-wrap items-center gap-2 text-xs">
             <div className="flex items-center gap-1.5 bg-slate-800/60 border border-slate-700 rounded-xl px-2.5 py-1">
               <Building className="w-3.5 h-3.5 text-slate-400" />
               <select
@@ -885,7 +921,33 @@ export function PuertasView({ onOpenReqMetales } = {}) {
         </div>
       </div>
 
-      {/* VISTA 1: TABLERO KANBAN CON DRAG AND DROP */}
+      {/* VISTA MÓVIL (< 768px): TARJETAS APILADAS SIN SCROLL HORIZONTAL */}
+      <div className="md:hidden space-y-3">
+        {loading && puertas.length === 0 ? (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl py-10 text-center text-xs text-slate-400">
+            Cargando puertas...
+          </div>
+        ) : filteredPuertas.filter((p) =>
+            filterEstado === 'Todos'
+              ? true
+              : (p.estado || 'Por fabricar').toLowerCase() === filterEstado.toLowerCase()
+          ).length === 0 ? (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl py-10 text-center text-xs text-slate-500">
+            No hay puertas con estos filtros.
+          </div>
+        ) : (
+          filteredPuertas
+            .filter((p) =>
+              filterEstado === 'Todos'
+                ? true
+                : (p.estado || 'Por fabricar').toLowerCase() === filterEstado.toLowerCase()
+            )
+            .map((p) => renderPuertaCard(p))
+        )}
+      </div>
+
+      {/* VISTA ESCRITORIO (>= 768px): KANBAN / GRID INTACTO */}
+      <div className="hidden md:block">
       {viewMode === 'kanban' ? (
         <div className="overflow-x-auto pb-4">
           <div className="min-w-[1200px] grid grid-cols-6 gap-3.5 items-start">
@@ -1014,6 +1076,7 @@ export function PuertasView({ onOpenReqMetales } = {}) {
           )}
         </div>
       )}
+      </div>
 
       {/* Modal Nueva Puerta (Create) */}
       <Modal

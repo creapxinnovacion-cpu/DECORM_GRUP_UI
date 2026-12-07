@@ -740,7 +740,64 @@ export function AprendizajeIaView() {
               </form>
             )}
 
-            <div className="overflow-x-auto rounded-xl border border-slate-800">
+            {/* Receta Capa 3 en tarjetas para Móvil (< 768px) */}
+            <div className="md:hidden space-y-2.5">
+              {recetas.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  Sin líneas en Receta_Costeo_Puerta.
+                </div>
+              ) : (
+                recetas.map((r) => (
+                  <div
+                    key={r.receta_id || r.sku}
+                    className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-black text-xs text-teal-300">
+                          {r.sku}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                          {r.modelo} · {r.condicion}
+                        </span>
+                      </div>
+                      <span className="font-mono font-black text-sm text-emerald-300">
+                        {formatUSD(r.subtotal_est_puerta)}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-slate-100">{r.descripcion}</div>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <span className="font-mono text-amber-300 font-bold">
+                        {r.cantidad_estandar} {r.unidad}/puerta
+                      </span>
+                      {puedeResponder && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecetaForm({
+                              receta_id: r.receta_id || '',
+                              modelo: r.modelo || 'GENERAL',
+                              sku: r.sku || '',
+                              descripcion: r.descripcion || '',
+                              cantidad_estandar: String(r.cantidad_estandar ?? 0),
+                              unidad: r.unidad || 'unidad',
+                              condicion: r.condicion || 'SIEMPRE',
+                              activo: r.activo || 'SI',
+                            });
+                            setShowRecetaForm(true);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[11px] font-bold"
+                        >
+                          Editar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-800">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-950/80 text-[11px] uppercase text-slate-400 border-b border-slate-800">
                   <tr>

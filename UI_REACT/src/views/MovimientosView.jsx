@@ -332,7 +332,94 @@ export function MovimientosView() {
 
       {/* Table with CRUD Actions */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Vista Móvil (< 768px): Tarjetas apiladas sin scroll horizontal */}
+        <div className="md:hidden divide-y divide-slate-800/70">
+          {loading ? (
+            <div className="py-12 text-center text-slate-400 text-xs">
+              <RefreshCw className="w-6 h-6 animate-spin mx-auto text-amber-500 mb-2" />
+              Cargando movimientos...
+            </div>
+          ) : filteredMovs.length === 0 ? (
+            <div className="py-12 text-center text-slate-500 text-xs">
+              No se encontraron movimientos registrados.
+            </div>
+          ) : (
+            filteredMovs.map((m, idx) => (
+              <div key={m._rowNumber || idx} className="p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Badge
+                      variant={
+                        m.tipo === 'Salida'
+                          ? 'warning'
+                          : m.tipo === 'Devolución'
+                          ? 'success'
+                          : 'info'
+                      }
+                    >
+                      {m.tipo}
+                    </Badge>
+                    <span className="font-mono font-black text-xs text-amber-400">
+                      {m.sku}
+                    </span>
+                  </div>
+                  <span
+                    className={`font-mono font-black text-base ${
+                      m.tipo === 'Salida' ? 'text-amber-300' : 'text-emerald-400'
+                    }`}
+                  >
+                    {m.tipo === 'Salida' ? `-${m.cantidad}` : `+${m.cantidad}`}
+                  </span>
+                </div>
+
+                <div className="text-xs font-semibold text-slate-100 leading-snug">
+                  {m.descripcion || m.sku}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-mono">{m.fecha}</span>
+                    <span>·</span>
+                    <span className="text-sky-400 font-semibold">{m.taller_destino || 'Sin taller'}</span>
+                    <span>·</span>
+                    <span className="text-slate-200 font-semibold">{m.entregado_a || '-'}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {m.entregado_a && (
+                      <button
+                        type="button"
+                        onClick={() => openConsolidado(m.entregado_a)}
+                        className="p-1.5 text-emerald-400 bg-emerald-500/10 rounded-lg border border-emerald-500/20"
+                        title={`Consolidado de ${m.entregado_a}`}
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(m)}
+                      className="p-1.5 text-amber-400 bg-amber-500/10 rounded-lg border border-amber-500/20"
+                      title="Editar"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMovimiento(m)}
+                      className="p-1.5 text-rose-400 bg-rose-500/10 rounded-lg border border-rose-500/20"
+                      title="Anular"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Vista Escritorio (>= 768px): Tabla completa intacta */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-800 bg-slate-950/40 text-slate-400 uppercase font-bold tracking-wider">
@@ -476,10 +563,32 @@ export function MovimientosView() {
               <label className="block text-xs font-semibold text-slate-300 mb-1">
                 Tipo de Movimiento
               </label>
+              {/* Selector táctil en móvil (< 768px) */}
+              <div className="grid grid-cols-2 gap-1.5 md:hidden">
+                {[
+                  { val: 'Salida', label: 'Salida', activeCls: 'bg-amber-500 text-slate-950 border-amber-400' },
+                  { val: 'Devolución', label: 'Devolución', activeCls: 'bg-emerald-500 text-slate-950 border-emerald-400' },
+                  { val: 'Ajuste (+)', label: 'Ajuste (+)', activeCls: 'bg-sky-500 text-slate-950 border-sky-400' },
+                  { val: 'Ajuste (-)', label: 'Ajuste (-)', activeCls: 'bg-rose-500 text-slate-950 border-rose-400' },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setFormData({ ...formData, tipo: opt.val })}
+                    className={`min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-black border transition cursor-pointer ${
+                      formData.tipo === opt.val
+                        ? opt.activeCls
+                        : 'bg-slate-800/80 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
               <select
                 value={formData.tipo}
                 onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-amber-500"
+                className="hidden md:block w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-amber-500"
               >
                 <option value="Salida">Salida (Entrega a Taller)</option>
                 <option value="Devolución">Devolución (Reingreso a Bodega)</option>
@@ -501,6 +610,20 @@ export function MovimientosView() {
               onChange={(sku) => setFormData({ ...formData, sku })}
               required
             />
+            {(() => {
+              const sel = catalogoItems.find((c) => c.sku === formData.sku);
+              if (!sel) return null;
+              return (
+                <div className="mt-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-400 truncate">
+                    Stock disponible ({sel.sku}):
+                  </span>
+                  <span className={`font-mono font-black text-sm ${Number(sel.stock_actual ?? 0) <= 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                    {Number(sel.stock_actual ?? 0)} {sel.unidad || 'u.'}
+                  </span>
+                </div>
+              );
+            })()}
             {(() => {
               const sel = catalogoItems.find((c) => c.sku === formData.sku);
               if (!sel || isSkuActivo(sel)) return null;
@@ -534,25 +657,71 @@ export function MovimientosView() {
               <label className="block text-xs font-semibold text-slate-300 mb-1">
                 Cantidad
               </label>
-              <input
-                type="number"
-                min="0.1"
-                step="any"
-                required
-                value={formData.cantidad}
-                onChange={(e) => setFormData({ ...formData, cantidad: Number(e.target.value) })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-amber-500 font-bold"
-              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      cantidad: Math.max(0.25, Math.round((Number(prev.cantidad || 1) - 1) * 100) / 100),
+                    }))
+                  }
+                  className="md:hidden w-12 min-h-[44px] rounded-xl bg-slate-800 border border-slate-700 text-slate-100 font-black text-lg flex items-center justify-center active:scale-95 cursor-pointer"
+                  aria-label="Restar cantidad"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0.1"
+                  step="any"
+                  required
+                  value={formData.cantidad}
+                  onChange={(e) => setFormData({ ...formData, cantidad: Number(e.target.value) })}
+                  className="w-full min-h-[44px] md:min-h-0 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm md:text-xs text-center md:text-left text-slate-100 focus:outline-hidden focus:border-amber-500 font-bold"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      cantidad: Math.round((Number(prev.cantidad || 0) + 1) * 100) / 100,
+                    }))
+                  }
+                  className="md:hidden w-12 min-h-[44px] rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-black text-lg flex items-center justify-center active:scale-95 cursor-pointer"
+                  aria-label="Sumar cantidad"
+                >
+                  +
+                </button>
+              </div>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1">
                 Taller / Destino
               </label>
+              {/* Chips rápidos de taller en móvil (< 768px) */}
+              <div className="flex flex-wrap gap-1.5 md:hidden">
+                {['Santa Ana', 'Sonsonate', 'Taller Central', 'Instaladores', 'Bodega'].map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setFormData({ ...formData, taller_destino: t })}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      formData.taller_destino === t
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-slate-800/80 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
               <select
                 value={formData.taller_destino}
                 onChange={(e) => setFormData({ ...formData, taller_destino: e.target.value })}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-amber-500"
+                className="hidden md:block w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-hidden focus:border-amber-500"
               >
                 {TALLERES.map((t) => (
                   <option key={t} value={t}>
@@ -639,18 +808,18 @@ export function MovimientosView() {
             />
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-3 border-t border-slate-800">
+          <div className="pt-4 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 border-t border-slate-800">
             <button
               type="button"
               onClick={() => setShowModal(false)}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] sm:min-h-0 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={saving || validatingAgente}
-              className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow-lg shadow-amber-500/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="min-h-[48px] sm:min-h-0 px-5 py-2.5 sm:py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm sm:text-xs rounded-xl shadow-lg shadow-amber-500/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {validatingAgente ? 'Validando con IA...' : saving ? 'Guardando...' : 'Guardar Movimiento'}
             </button>

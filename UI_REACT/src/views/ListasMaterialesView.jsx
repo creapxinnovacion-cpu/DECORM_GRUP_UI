@@ -84,8 +84,9 @@ export function ListasMaterialesView() {
   const [filtroEstado, setFiltroEstado] = useState('TODOS');
   const [soloConMateriales, setSoloConMateriales] = useState(true);
 
-  // Selección de puertas (checklist)
+  // Selección de puertas (checklist) y paso móvil (1: Puertas | 2: Lista y Envío)
   const [seleccionadas, setSeleccionadas] = useState([]);
+  const [mobileStep, setMobileStep] = useState(1);
 
   // Detalle cargado vía reqmetal.list (1 puerta) o reqmetal.consolidar (2+ puertas)
   const [lineasIndividualApi, setLineasIndividualApi] = useState([]);
@@ -371,8 +372,24 @@ export function ListasMaterialesView() {
           totalesUnidad: totalesUnidadFiltrados,
           capaFiltro,
         });
-        await navigator.clipboard.writeText(texto);
-        showToast(`✔ Lista ${pedidoId} (${metaCapa.short}) copiada para WhatsApp.`);
+        const isSmallMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+        if (isSmallMobile && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+          try {
+            await navigator.share({
+              title: `${metaCapa.pdfTitle} (${pedidoId})`,
+              text: texto,
+            });
+            showToast(`✔ Lista ${pedidoId} (${metaCapa.short}) compartida.`);
+          } catch (shareErr) {
+            if (shareErr?.name !== 'AbortError') {
+              await navigator.clipboard.writeText(texto);
+              showToast(`✔ Lista ${pedidoId} (${metaCapa.short}) copiada para WhatsApp.`);
+            }
+          }
+        } else {
+          await navigator.clipboard.writeText(texto);
+          showToast(`✔ Lista ${pedidoId} (${metaCapa.short}) copiada para WhatsApp.`);
+        }
       } else if (formato === 'TSV') {
         const tsv = buildTsvMateriales({
           mode: modoActual,
@@ -554,12 +571,45 @@ export function ListasMaterialesView() {
       </div>
 
       {/* ================================================================= */}
-      {/* TAB 1: GENERADOR DE LISTAS (CHECKLIST IZQUIERDA + PREVIEW DERECHA)*/}
+      {/* TAB 1: GENERADOR DE LISTAS (2 PASOS EN MÓVIL / SPLIT EN DESKTOP)  */}
       {/* ================================================================= */}
       {activeTab === 'GENERAR' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="space-y-4">
+          {/* Switch de 2 pasos exclusivo Móvil (< 768px) */}
+          <div className="md:hidden grid grid-cols-2 gap-1.5 bg-slate-900 border border-slate-800 rounded-2xl p-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileStep(1)}
+              className={`min-h-[44px] rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                mobileStep === 1
+                  ? 'bg-amber-500 text-slate-950 shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>1. Puertas</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${mobileStep === 1 ? 'bg-slate-950/25' : 'bg-slate-800'}`}>
+                {seleccionadas.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileStep(2)}
+              className={`min-h-[44px] rounded-xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                mobileStep === 2
+                  ? 'bg-emerald-500 text-slate-950 shadow'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <span>2. Lista y Envío</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${mobileStep === 2 ? 'bg-slate-950/25' : 'bg-slate-800'}`}>
+                {filasVisibles.length}
+              </span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
           {/* PANEL IZQUIERDO: SELECCIÓN DE PUERTAS (CHECKLIST) */}
-          <aside className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl">
+          <aside className={`${mobileStep === 1 ? 'block' : 'hidden'} md:block md:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl`}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-black text-slate-100">
                 Puertas ({puertasFiltradas.length})
@@ -710,10 +760,22 @@ export function ListasMaterialesView() {
                 })
               )}
             </div>
+
+            {/* Botón móvil Paso 1 -> Paso 2 */}
+            {seleccionadas.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMobileStep(2)}
+                className="md:hidden w-full min-h-[48px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 cursor-pointer"
+              >
+                Continuar a Lista y Envío ({seleccionadas.length}{' '}
+                {seleccionadas.length === 1 ? 'puerta' : 'puertas'}) →
+              </button>
+            )}
           </aside>
 
           {/* PANEL DERECHO: VISTA PREVIA Y DESCARGA */}
-          <section className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+          <section className={`${mobileStep === 2 ? 'block pb-20 md:pb-5' : 'hidden'} md:block md:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5 shadow-xl space-y-4`}>
             {seleccionadas.length === 0 ? (
               <div className="py-16 px-6 text-center space-y-3">
                 <PackageOpen className="w-10 h-10 text-amber-400/70 mx-auto" />
@@ -778,9 +840,9 @@ export function ListasMaterialesView() {
                     )}
                   </div>
 
-                  {/* Barra de 4 botones de exportación (siempre visibles cuando hay >= 1 línea visible) */}
+                  {/* Barra de 4 botones de exportación (Desktop >= 768px) */}
                   {filasVisibles.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="hidden md:flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={exporting}
@@ -869,8 +931,107 @@ export function ListasMaterialesView() {
                   </span>
                 </div>
 
-                {/* Tabla de Vista Previa */}
-                <div className="overflow-x-auto rounded-xl border border-slate-800">
+                {/* Tarjetas Móvil (< 768px): Cero scroll horizontal */}
+                <div className="md:hidden space-y-2.5">
+                  {filasVisibles.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-slate-500 bg-slate-950/60 rounded-xl border border-slate-800">
+                      No hay líneas en esta capa para las puertas seleccionadas.
+                    </div>
+                  ) : modoActual === 'INDIVIDUAL' ? (
+                    filasIndividualFiltradas.map((l) => {
+                      const conf = String(l.confirmada || '').toUpperCase() === 'SI';
+                      const cb = getCapaBadgeExport(l.capa, l.sku);
+                      return (
+                        <div
+                          key={l.req_id || `${l.sku}-${l.material}`}
+                          className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-black text-xs text-amber-400">
+                                {l.sku}
+                              </span>
+                              <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${cb.cls}`}>
+                                {cb.code}
+                              </span>
+                              <span
+                                className={`px-2 py-0.2 rounded-full text-[9px] font-bold border ${
+                                  conf
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                }`}
+                              >
+                                {conf ? 'Confirmado' : 'Por confirmar'}
+                              </span>
+                            </div>
+                            <span className="font-mono font-black text-sm text-emerald-300 whitespace-nowrap">
+                              {l.cantidad} <span className="text-[11px] font-normal text-slate-400">{l.unidad}</span>
+                            </span>
+                          </div>
+                          <div className="text-xs font-semibold text-slate-100 leading-snug">
+                            {l.material}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                            {l.uso && (
+                              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">
+                                {l.uso}
+                              </span>
+                            )}
+                            {l.nota && <span className="text-slate-400">{l.nota}</span>}
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    filasConsolidadoFiltradas.map((f) => {
+                      const cb = getCapaBadgeExport(f.capa, f.sku);
+                      const porP = f.por_puerta || f.porPuerta || {};
+                      return (
+                        <div
+                          key={f.key || `${f.sku}-${f.unidad}`}
+                          className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono font-black text-xs text-amber-400">
+                                {f.sku}
+                              </span>
+                              <span className={`text-[9px] font-black px-1.5 py-0.2 rounded border ${cb.cls}`}>
+                                {cb.code}
+                              </span>
+                            </div>
+                            <div className="text-right whitespace-nowrap">
+                              <div className="font-mono font-black text-sm text-emerald-300">
+                                {f.total} <span className="text-[11px] font-normal text-slate-400">{f.unidad}</span>
+                              </div>
+                              <div className="text-[10px] font-mono text-slate-400">
+                                Conf: {f.confirmado}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-xs font-semibold text-slate-100 leading-snug">
+                            {f.material}
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {Object.entries(porP)
+                              .filter(([, q]) => Number(q) > 0)
+                              .map(([pid, q]) => (
+                                <span
+                                  key={pid}
+                                  className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300"
+                                >
+                                  {pid}: <strong className="text-amber-300">{q}</strong>
+                                </span>
+                              ))}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Tabla de Vista Previa (Desktop >= 768px) */}
+                <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-800">
                   {modoActual === 'INDIVIDUAL' ? (
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-950/80 text-[11px] uppercase text-slate-400 border-b border-slate-800">
@@ -1031,6 +1192,51 @@ export function ListasMaterialesView() {
               </>
             )}
           </section>
+          </div>
+
+          {/* Barra fija inferior móvil de exportación (Paso 2) */}
+          {mobileStep === 2 && filasVisibles.length > 0 && (
+            <div className="md:hidden fixed bottom-16 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 px-3 py-2.5 pb-[calc(env(safe-area-inset-bottom)+6px)] shadow-2xl">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExportar('WHATSAPP')}
+                  className="flex-1 min-h-[46px] px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-500/20 cursor-pointer disabled:opacity-50"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExportar('PDF')}
+                  className="min-h-[46px] px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>PDF</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExportar('CSV')}
+                  className="min-h-[46px] px-3 rounded-xl bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>Excel</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => handleExportar('TSV')}
+                  className="min-h-[46px] px-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold flex items-center cursor-pointer disabled:opacity-50"
+                  title="Copiar TSV"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1054,7 +1260,78 @@ export function ListasMaterialesView() {
             </span>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-800">
+          {/* Historial en tarjetas para Móvil (< 768px) */}
+          <div className="md:hidden space-y-2.5">
+            {pedidosHistorial.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500">
+                Aún no se han exportado listas registradas en Req_Pedidos.
+              </div>
+            ) : (
+              pedidosHistorial.map((ped) => {
+                const puertasArr = parseJsonSafe(ped.puertas_json, []);
+                const hasSnapshot = Boolean(parseJsonSafe(ped.snapshot_json, null)?.filas?.length);
+                return (
+                  <div
+                    key={ped.pedido_id}
+                    className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono font-black text-xs text-amber-400">
+                        {ped.pedido_id}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/35">
+                        {ped.tipo || 'CONSOLIDADO'} · {ped.total_lineas ?? 0} lín.
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {ped.fecha ? new Date(ped.fecha).toLocaleString('es-SV') : '—'}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {puertasArr.map((pid) => (
+                        <span
+                          key={pid}
+                          className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300"
+                        >
+                          {pid}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="text-[11px] font-mono text-emerald-300">
+                      {ped.resumen_unidades || '—'}
+                    </div>
+                    {hasSnapshot && (
+                      <div className="grid grid-cols-3 gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleRedescargarHistorial(ped, 'WHATSAPP')}
+                          className="min-h-[38px] rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-black cursor-pointer"
+                        >
+                          WhatsApp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRedescargarHistorial(ped, 'PDF')}
+                          className="min-h-[38px] rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300 text-xs font-black cursor-pointer"
+                        >
+                          PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRedescargarHistorial(ped, 'CSV')}
+                          className="min-h-[38px] rounded-lg bg-sky-500/15 border border-sky-500/35 text-sky-300 text-xs font-black cursor-pointer"
+                        >
+                          Excel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Historial en tabla para Escritorio (>= 768px) */}
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-800">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-950/80 text-[11px] uppercase text-slate-400 border-b border-slate-800">
                 <tr>

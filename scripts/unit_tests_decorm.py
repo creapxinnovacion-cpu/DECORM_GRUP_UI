@@ -823,6 +823,49 @@ def test_listas_materiales_y_pdf_mejorado():
 
     return "Vista Listas de Materiales (solo lectura/exportación) y generador PDF con splitTextToSize + título dinámico por capa validados en ambas vistas."
 
+# Test 27: Adaptación Móvil-First (< 768px) en UI_REACT + Build APK UI_MOVIL
+def test_mobile_first_ui_react():
+    qs_path = os.path.join('UI_REACT', 'src', 'components', 'QuickStockSearchModal.jsx')
+    assert os.path.exists(qs_path), "Falta QuickStockSearchModal.jsx"
+    with open(qs_path, 'r', encoding='utf-8') as f:
+        qs = f.read()
+    for tok in ['Consulta Rápida de Stock', 'CRÍTICO', 'REORDEN', 'inputRef.current.focus()']:
+        assert tok in qs, f"Falta {tok} en QuickStockSearchModal.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'components', 'Sidebar.jsx'), 'r', encoding='utf-8') as f:
+        sb = f.read()
+    for tok in ['pb-[env(safe-area-inset-bottom)]', "'listas-materiales'", "'aprendizaje-ia'", 'Alertas / IA']:
+        assert tok in sb, f"Falta {tok} en Sidebar.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'components', 'Header.jsx'), 'r', encoding='utf-8') as f:
+        hd = f.read()
+    assert 'onOpenQuickStock' in hd and 'onOpenMoreDrawer' in hd, "Falta Lupa o botón Más en Header.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'App.jsx'), 'r', encoding='utf-8') as f:
+        app_jsx = f.read()
+    for tok in ['pb-24 md:pb-6', 'Vista recomendada para escritorio', 'QuickStockSearchModal']:
+        assert tok in app_jsx, f"Falta {tok} en App.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'MovimientosView.jsx'), 'r', encoding='utf-8') as f:
+        mv = f.read()
+    for tok in ['inputMode="decimal"', 'min-h-[48px]', 'md:hidden divide-y']:
+        assert tok in mv, f"Falta {tok} en MovimientosView.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'PuertasView.jsx'), 'r', encoding='utf-8') as f:
+        pv = f.read()
+    assert 'overflow-x-auto pb-1' in pv and 'md:hidden space-y-3' in pv, "Falta adaptación móvil en PuertasView.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'ListasMaterialesView.jsx'), 'r', encoding='utf-8') as f:
+        lv = f.read()
+    for tok in ['1. Puertas', '2. Lista y Envío', 'navigator.share', 'fixed bottom-16']:
+        assert tok in lv, f"Falta {tok} en ListasMaterialesView.jsx"
+
+    with open(os.path.join('UI_REACT', 'src', 'views', 'InstaladoresView.jsx'), 'r', encoding='utf-8') as f:
+        iv = f.read()
+    assert 'md:hidden space-y-2.5' in iv and 'hidden md:block' in iv, "Falta tarjetas móviles en InstaladoresView.jsx"
+
+    return "Móvil-first (<768px) validado: navegación 5 accesos + safe-area, Lupa Consulta Rápida de Stock, drawer Más, banner escritorio y tarjetas sin scroll horizontal en las 5 vistas operativas."
+
 # Execute all tests
 print("================== EJECUTANDO SUITE DE PRUEBAS UNITARIAS ==================")
 run_test("1. Estructura de Catálogo y Conteo de SKUs", test_catalogo_structure)
@@ -851,6 +894,7 @@ run_test("23. SDD-017 Depuración Integridad Stock, Kardex, Idempotencia y Sanea
 run_test("24. SDD-018 Materiales 3 Capas, Costeo Real Estimado y Aprendizaje Diario IA (v4.8)", test_sdd_018_materiales_costeo_aprendizaje_ia)
 run_test("25. SDD-018 Hotfix Producción v4.8.1 (Timezone, BOM fcRead, Header-Safe y Semilla Real)", test_sdd_018_v481_produccion)
 run_test("26. Vista Listas de Materiales (Individual/Consolidado/Historial) y PDF sin Recortes", test_listas_materiales_y_pdf_mejorado)
+run_test("27. Adaptación Móvil-First (< 768px) UI_REACT + Lupa Stock + 5 Vistas Operativas", test_mobile_first_ui_react)
 
 with open('scripts/test_results.json', 'w', encoding='utf-8') as f:
     json.dump(test_results, f, indent=2, ensure_ascii=False)

@@ -31,11 +31,21 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { api, aprendizajeDiarioApi } from '../services/api';
 
-export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpenPasswordModal }) {
+export function Sidebar({
+  activeTab,
+  setActiveTab,
+  onRefresh,
+  refreshing,
+  onOpenPasswordModal,
+  showMoreMobile = false,
+  setShowMoreMobile,
+}) {
   const { user, logout } = useAuth();
   const [criticalCount, setCriticalCount] = useState(0);
   const [pendingAprendizajeCount, setPendingAprendizajeCount] = useState(0);
-  const [showMoreMobile, setShowMoreMobile] = useState(false);
+  const [internalShowMore, setInternalShowMore] = useState(false);
+  const isMoreOpen = setShowMoreMobile ? showMoreMobile : internalShowMore;
+  const setMoreOpen = setShowMoreMobile || setInternalShowMore;
 
   const esCristian = user && (
     user.username?.toLowerCase() === 'cristian' ||
@@ -121,22 +131,24 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
     },
   ];
 
-  // 4 accesos fijos diarios para celular
+  // 5 accesos principales fijos para móvil (< 768px)
+  const alertasIaBadge = criticalCount + pendingAprendizajeCount;
   const mobilePrimaryItems = [
     { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight },
-    { id: 'instaladores', label: 'Instaladores', icon: Truck },
     { id: 'puertas', label: 'Puertas', icon: DoorOpen },
+    { id: 'listas-materiales', label: 'Listas', icon: FileDown },
+    { id: 'instaladores', label: 'Instaladores', icon: Truck },
     {
-      id: 'forecast',
-      label: 'Abastecer',
-      icon: Sparkles,
-      badge: criticalCount > 0 ? criticalCount : null,
+      id: 'aprendizaje-ia',
+      label: 'Alertas / IA',
+      icon: Lightbulb,
+      badge: alertasIaBadge > 0 ? alertasIaBadge : null,
     },
   ];
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
-    setShowMoreMobile(false);
+    setMoreOpen(false);
   };
 
   return (
@@ -291,25 +303,27 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
       </aside>
 
       {/* ======================================================== */}
-      {/* 2. BARRA INFERIOR PARA MÓVIL (< 768px)                     */}
+      {/* 2. BARRA INFERIOR PARA MÓVIL (< 768px) - 5 ACCESOS       */}
       {/* ======================================================== */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 h-16 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-40 flex items-center justify-around px-2 pb-safe select-none">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 min-h-[64px] bg-slate-900/95 backdrop-blur-md border-t border-slate-800 z-40 flex items-center justify-around px-1 pt-1 pb-[env(safe-area-inset-bottom)] select-none">
         {mobilePrimaryItems.map((it) => {
           const Icon = it.icon;
-          const isActive = activeTab === it.id;
+          const isActive =
+            activeTab === it.id ||
+            (it.id === 'aprendizaje-ia' && activeTab === 'forecast');
 
           return (
             <button
               key={it.id}
               onClick={() => handleSelectTab(it.id)}
-              className={`flex flex-col items-center justify-center flex-1 py-1 rounded-xl transition-all cursor-pointer min-h-[44px] relative ${
+              className={`flex flex-col items-center justify-center flex-1 py-1.5 rounded-xl transition-all cursor-pointer min-h-[48px] relative ${
                 isActive ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <div className="relative">
                 <Icon className={`w-5 h-5 ${isActive ? 'scale-110' : ''}`} />
                 {it.badge && (
-                  <span className="absolute -top-1 -right-2 bg-rose-600 text-white font-black text-[9px] px-1 rounded-full shadow-sm">
+                  <span className="absolute -top-1.5 -right-2.5 bg-rose-600 text-white font-black text-[9px] px-1.5 py-0.2 rounded-full shadow-sm">
                     {it.badge}
                   </span>
                 )}
@@ -323,38 +337,31 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
             </button>
           );
         })}
-
-        {/* 5to Botón: "Más" */}
-        <button
-          onClick={() => setShowMoreMobile(true)}
-          className={`flex flex-col items-center justify-center flex-1 py-1 rounded-xl transition-all cursor-pointer min-h-[44px] ${
-            showMoreMobile ? 'text-amber-400' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <MoreHorizontal className="w-5 h-5" />
-          <span className="text-[10px] font-bold tracking-tight mt-0.5 whitespace-nowrap">
-            Más
-          </span>
-        </button>
       </nav>
 
       {/* ======================================================== */}
-      {/* 3. MODAL BOTTOM-SHEET "MÁS" PARA MÓVIL                   */}
+      {/* 3. DRAWER DESLIZANTE "MÁS" PARA MÓVIL (< 768px)          */}
       {/* ======================================================== */}
-      {showMoreMobile && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col justify-end animate-in fade-in duration-200">
-          <div className="bg-slate-900 border-t border-slate-800 rounded-t-3xl p-5 space-y-4 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom duration-200">
+      {isMoreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col justify-end animate-in fade-in duration-200"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div
+            className="bg-slate-900 border-t border-slate-800 rounded-t-3xl p-5 space-y-4 max-h-[85vh] overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+20px)] animate-in slide-in-from-bottom duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-amber-500 font-black text-slate-950 flex items-center justify-center text-xs">
                   GD
                 </div>
                 <span className="font-extrabold text-sm text-slate-100">
-                  Todos los Módulos
+                  Módulos Secundarios y Control
                 </span>
               </div>
               <button
-                onClick={() => setShowMoreMobile(false)}
+                onClick={() => setMoreOpen(false)}
                 className="p-1.5 text-slate-400 hover:text-white rounded-lg bg-slate-800"
               >
                 <X className="w-5 h-5" />
@@ -405,7 +412,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
               <button
                 onClick={() => {
                   onRefresh();
-                  setShowMoreMobile(false);
+                  setMoreOpen(false);
                 }}
                 disabled={refreshing}
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer"
@@ -424,7 +431,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
                     {esCristian && (
                       <button
                         onClick={() => {
-                          setShowMoreMobile(false);
+                          setMoreOpen(false);
                           if (onOpenPasswordModal) onOpenPasswordModal();
                         }}
                         className="px-2.5 py-1 bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-lg text-xs font-bold flex items-center gap-1"
@@ -436,7 +443,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
                     <button
                       onClick={() => {
                         logout();
-                        setShowMoreMobile(false);
+                        setMoreOpen(false);
                       }}
                       className="px-3 py-1 bg-rose-600/20 text-rose-400 border border-rose-500/30 rounded-lg text-xs font-bold"
                     >
@@ -448,7 +455,7 @@ export function Sidebar({ activeTab, setActiveTab, onRefresh, refreshing, onOpen
                 <button
                   onClick={() => {
                     setActiveTab('login');
-                    setShowMoreMobile(false);
+                    setMoreOpen(false);
                   }}
                   className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold"
                 >

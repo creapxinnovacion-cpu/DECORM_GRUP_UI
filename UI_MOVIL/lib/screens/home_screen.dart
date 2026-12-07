@@ -54,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Text(
-                'DECORM v4.5',
+                'DECORM v4.8',
                 style: TextStyle(
                   color: Color(0xFF0F172A),
                   fontWeight: FontWeight.w900,
