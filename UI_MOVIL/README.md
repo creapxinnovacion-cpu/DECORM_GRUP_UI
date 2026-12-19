@@ -1,96 +1,114 @@
-# DICORMS Móvil — App Móvil Flutter (Bodega, Talleres e Instaladores)
-## GRUPO DECORM · Versión 4.5.0.0 (Clean Code Architecture)
+# DICORMS Móvil — App Nativa Android en Flutter (Bodega, Talleres e Instaladores)
+## GRUPO DECORM · Versión `4.8.1+8` (APK Release Nativo)
 
-Aplicación móvil multiplataforma desarrollada en **Flutter** para operarios de bodega, supervisores de taller y cuadrillas de instaladores de **GRUPO DECORM**. Se conecta directamente al backend maestro unificado en Google Apps Script (`dicorms_backend_unificado_v4_5.js`), asegurando actualización en tiempo real de inventarios, agenda de puertas, préstamos de herramientas, paquetes a instaladores y validación inteligente con el **Agente Guardián Operativo (Groq)**.
+Aplicación móvil nativa desarrollada en **Flutter (Dart)** para dispositivos Android de operarios de bodega, supervisores de taller y cuadrillas de instaladores de **GRUPO DECORM**. Se conecta directamente a la misma Web App unificada de Google Apps Script (`dicorms_backend_unificado_v4_8_1.js`) que el portal web, garantizando trazabilidad en tiempo real sobre el mismo libro de Google Sheets.
 
----
-
-### 📱 Módulos y Funcionalidades Principales (v4.5)
-
-1. **Autenticación con Roles (RBAC) y Seguridad Tokenizada**:
-   - Inicio de sesión con hash seguro contra la hoja `_USERS` y tokens de sesión con TTL de 12 horas.
-   - Roles canónicos: `ADMIN`, `SUPERVISOR`, `BODEGUERO`, `OPERARIO_TALLER`, `INSTALADOR`.
-   - Credencial predeterminada: `cristian` / PIN: `123456`.
-
-2. **Salida y Traslado de Insumos entre Talleres**:
-   - Descuento atómico de existencias en el catálogo de 128 SKUs y movimientos en `MOVIMIENTOSInsumosOperativo`.
-   - Normalización de talleres canónicos (R-35): **Santa Ana**, **Sonsonate**, **Taller Central**, **Instaladores**, **Bodega**.
-   - Concurrencia optimista y prevención de inconsistencias con tokens de transacción `_TXN` (SDD-011).
-
-3. **Agenda de Puertas y Trazabilidad de Producción**:
-   - Consulta y despacho directo contra pedidos de `AgendaDePuertas`.
-   - Soporte para especificaciones de herrería: medidas, color, **vidrio** (Nevado, Oscuro, Claro, etc.), **platina** (1", 1 1/2", 2", decorativa, etc.), cerradura y chambrana.
-   - Sincronización de estados de producción: *Por fabricar*, *En proceso*, *En armado*, *En pintura*, *Listo para entrega*, *Entregada*.
-   - Modo Sprint de Entregas (estilo Trello) para archivar órdenes entregadas y abrir nuevos ciclos de taller sin perder el histórico.
-
-4. **Agente Guardián Operativo en Vivo (SDD-014 / Groq)**:
-   - Intercepción de salidas operativas antes de persistir en Sheets.
-   - Validación automática de la **Regla G-07**: Los insumos nobles (`MET-`, `HER-`, `VID-`, `LIV-`) exigen vincular el SKU de la puerta en fabricación.
-   - Alertas explicativas y registro de eventos dinámicos en `Log_Agente_Eventos` con fallback determinista si no hay conexión a internet.
-
-5. **Lotes de Insumos para Instaladores (R-32)**:
-   - Registro masivo de insumos por cuadrilla o contratista en `InsumosInstaladores`.
-   - Descuento atómico automático en inventario con `ref_tipo='INSTALADOR'`, trazabilidad `mov_uid` y taller `Instaladores`.
-
-6. **Control de Préstamos de Equipos y Herramientas (`EQU-*`)**:
-   - Salida controlada con firma digital o responsable asignado.
-   - Devolución parcial o total en un solo paso.
-   - Historial auditable en la hoja `PrestamosEquipos`.
-
-7. **Toma de Inventario Físico en Anaquel y Conciliación**:
-   - Captura de conteo físico para insumos de conteo manual (`INS-001` a `INS-021`).
-   - Sincronización directa con el motor de conciliación y control de mermas de almacén.
+> **APK compilado listo para instalar:**  
+> `UI_MOVIL/build/app/outputs/flutter-apk/app-release.apk` (**47.8 MB**, release `v4.8.1+8`).
 
 ---
 
-### 🚀 Cómo Ejecutar y Compilar la App
+## 📱 Pantallas Nativas Implementadas (`lib/screens/`)
 
-#### Requisitos Previos
-- [Flutter SDK](https://flutter.dev/docs/get-started/install) (versión 3.19.0 o superior).
-- [Android Studio / Android SDK](https://developer.android.com/studio) con SDK Build-Tools 34+.
-- Dispositivo Android conectado por USB con depuración activada o Emulador AVD.
+La app cuenta con **11 pantallas nativas** diseñadas 100% para operación táctil en teléfono Android con tema oscuro industrial (`DecormTheme`):
 
-#### Pasos de Ejecución en Desarrollo
-```bash
-cd UI_MOVIL
+| Pantalla (`lib/screens/`) | Qué hace | Conexión Backend (`v4.8.1.0`) |
+| :--- | :--- | :--- |
+| **`login_screen.dart`** | Inicio de sesión con usuario y PIN contra `_USERS` (SHA-256 + token HMAC persistido en `SharedPreferences`). | `auth.login`, `auth.me` |
+| **`home_screen.dart`** | Panel principal con perfil/rol, resumen rápido (SKUs activos, préstamos pendientes, puertas, compras), pull-to-refresh y accesos directos a todos los módulos operativos. | `catalogo.list`, `puertas.list`, `prestamos.list`, `compras.list` |
+| **`salidas_screen.dart`** | Registro de salidas a taller, devoluciones y ajustes de inventario con selector táctil de SKU (`sku_picker_dialog.dart`), talleres canónicos y validación de **Regla G-07** / Guardián IA. | `movimientos.create`, `movimientos.list`, `agente.validar` |
+| **`entrega_puerta_screen.dart`** | Despacho directo de materiales vinculados a una puerta específica de producción (`puerta_sku`). | `movimientos.entregarAPuerta` |
+| **`puertas_screen.dart`** | Consulta y actualización de estado de puertas de `AgendaDePuertas` (medidas, color, vidrio, platina, cerradura, taller y entrega). | `puertas.list`, `puertas.update` |
+| **`instaladores_screen.dart`** | Despacho multi-insumo por lote a cuadrillas de instaladores con Check de verificación y descuento atómico de inventario (`ref_tipo='INSTALADOR'`). | `instaladores.list`, `instaladores.createBatch`, `instaladores.update` |
+| **`prestamos_screen.dart`** | Control de préstamos de equipos y herramientas (`EQU-*`): salida con responsable y devolución parcial o total. | `prestamos.list`, `prestamos.create`, `prestamos.devolver` |
+| **`conteo_fisico_screen.dart`** | Toma de inventario físico en anaquel (`INS-001` a `INS-021`) y actualización del último conteo en `Catalogo`. | `seguimiento.list`, `seguimiento.upsert` |
+| **`consulta_catalogo_screen.dart`** | Buscador nativo de catálogo con consulta rápida de stock actual, unidad, mínimo y estado por SKU. | `catalogo.list` |
+| **`compras_screen.dart`** | Consulta y registro rápido de compras en campo/bodega vinculadas al libro maestro. | `compras.list`, `compras.create` |
+| **`cotizaciones_screen.dart`** | Consulta y seguimiento móvil de cotizaciones generadas en el sistema. | `cotizaciones.list`, `cotizaciones.get` |
 
-# Obtener dependencias de pubspec.yaml
-flutter pub get
+---
 
-# Ejecutar en el dispositivo conectado o emulador
-flutter run
-```
+## 🧭 Nivel de Adaptación: App Nativa (`UI_MOVIL`) vs. Web Móvil (`UI_REACT < 768px`)
 
-#### Compilación de APK de Producción
-```bash
-# Compilar APK Release optimizado
-flutter build apk --release
+Ambas opciones comparten la **misma base de datos (Google Sheets)** y el **mismo backend `v4.8.1.0`**, pero cubren roles complementarios:
 
-# O generar App Bundle (AAB) para despliegue
-flutter build appbundle --release
-```
+| Capacidad | App Nativa APK (`UI_MOVIL`) | Web Móvil (`UI_REACT` en navegador `< 768px`) |
+| :--- | :---: | :---: |
+| **Instalación en Android (icono APK)** | **Sí (APK nativo 47.8 MB)** | Acceso directo desde navegador (Vercel) |
+| **Salidas / Movimientos / Préstamos / Conteo Físico** | **100% Nativo (enfoque bodega/campo)** | **100% Móvil-First** (stepper `−/+`, chips, tarjetas) |
+| **Despacho a Instaladores (lotes + Check)** | **100% Nativo** | **100% Móvil-First** (tarjetas táctiles) |
+| **Agenda de Puertas (consulta y cambio de estado)** | **100% Nativo** | **100% Móvil-First** (filtros scrollables + tarjetas) |
+| **Consulta Rápida de Stock** | **100% Nativo** (`consulta_catalogo_screen`) | **100% Móvil-First** (Lupa en header) |
+| **Listas de Materiales (Individual / Consolidado / PDF / WhatsApp / Historial)** | No incluido en Flutter (usar Web Móvil) | **100% Móvil-First** (2 pasos + barra fija WhatsApp/PDF) |
+| **Costeo 3 Capas (`SDD-018`) y Aprendizaje Diario IA (18:30)** | No incluido en Flutter (usar Web Móvil) | **100% Móvil-First** (tab **Alertas / IA** con badge) |
+| **Administración avanzada (BOM, Solicitudes 6m, Precios 3 niveles, Reglas IA)** | No incluido en Flutter | Disponible en Web (recomendado escritorio `>= 768px`) |
 
-El archivo APK compilado queda generado en:
-```
-build/app/outputs/flutter-apk/app-release.apk
+---
+
+## 🏗️ Estructura del Proyecto (`UI_MOVIL/`)
+
+```text
+UI_MOVIL/
+├── lib/
+│   ├── main.dart                     # Punto de entrada, Providers y DecormTheme
+│   ├── config/
+│   │   ├── api_config.dart           # URL del backend GAS unificado v4.8.1.0 y timeout
+│   │   ├── constants.dart            # Talleres canónicos, categorías, unidades, operadores y familias SKU
+│   │   └── theme.dart                # Paleta oscura industrial Grupo Decorm (ámbar / slate)
+│   ├── models/                       # Modelos tipados (Articulo, Movimiento, Puerta, Prestamo, Seguimiento, User)
+│   ├── providers/
+│   │   ├── auth_provider.dart        # Sesión persistente y control de roles RBAC
+│   │   └── bodega_provider.dart      # Estado reactivo de catálogo, movimientos, puertas, préstamos y compras
+│   ├── services/
+│   │   └── api_service.dart          # Cliente HTTP con soporte redirección 302 GAS y fallback POST/GET
+│   ├── widgets/
+│   │   └── sku_picker_dialog.dart    # Buscador modal táctil de SKUs
+│   └── screens/                      # 11 pantallas nativas operativas
+├── android/                          # Configuración Gradle / Android SDK
+└── build/app/outputs/flutter-apk/
+    └── app-release.apk               # APK Release compilado (v4.8.1+8)
 ```
 
 ---
 
-### 🌐 Configuración del Backend Unificado (GAS)
+## 🌐 Configuración del Backend Unificado (`v4.8.1.0`)
 
-La app se comunica con el backend unificado desplegado en Google Apps Script (`dicorms_backend_unificado_v4_5.js`). La URL del endpoint Web App se configura en:
+Definida en [`lib/config/api_config.dart`](lib/config/api_config.dart):
 
-`lib/config/api_config.dart`
 ```dart
 class ApiConfig {
   static const String baseUrl =
-      'https://script.google.com/macros/s/AKfycbzGraoRcFGLcR4PEVXAJLH16xM_vI5G1YxhDZaRAmiu0DIhCqrIPOj_Rr2xbhs-obDE/exec';
+      'https://script.google.com/macros/s/AKfycbz3zXre-hAND34mQdYScaFIcYv6mQ59GWF0OGPUHOQPywPOQXvAipK-pyOghKvUxn2G/exec';
+  static const Duration timeout = Duration(seconds: 25);
 }
 ```
 
-* **Características de Conectividad**:
-  - Manejo transparente de redirecciones 302 de Google Apps Script.
-  - Fallback automático entre `POST` (application/json) y `GET` (query params).
-  - Smart Polling con `touchVersion` y `getVersions` para actualizaciones instantáneas con mínimo consumo de datos.
-  - Manejo de cuotas y modo offline con almacenamiento local seguro.
+- Manejo transparente de redirecciones `302` de Google Apps Script.
+- Fallback automático `POST` → `GET` para redes móviles inestables.
+- Compatibilidad completa con `_TXN` (idempotencia SDD-011), saneamiento de tipos SDD-017 y backend `v4.8.1.0`.
+
+---
+
+## 🚀 Compilación y Ejecución
+
+### Requisitos Previos
+- **Flutter SDK** `>= 3.19` (en este equipo: `C:\Users\ale_d\Documents\Creapx\flutter\bin\flutter.bat`).
+- **Android SDK** (`C:\Users\ale_d\AppData\Local\Android\Sdk`) con Build-Tools 34+ y Java 17+.
+
+### Desarrollo y Depuración
+```bash
+cd UI_MOVIL
+flutter pub get
+flutter run
+```
+
+### Generar APK Release de Producción
+```bash
+cd UI_MOVIL
+flutter build apk --release
+```
+
+Artefacto generado:
+```text
+UI_MOVIL/build/app/outputs/flutter-apk/app-release.apk
+```

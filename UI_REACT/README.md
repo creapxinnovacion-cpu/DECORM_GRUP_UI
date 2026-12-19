@@ -1,159 +1,138 @@
-# DICORMS Web — Sistema Maestro Unificado de Control Operativo y Compras
-## GRUPO DECORM · Versión 4.5.0.0 (Clean Code Architecture)
+# DICORMS Web — Sistema Maestro Unificado de Control Operativo, Costeo y Compras
+## GRUPO DECORM · Versión `4.8.1.0` (Desktop + Móvil-First `< 768px`)
 
-Panel web de alto rendimiento desarrollado en **React 19, Vite, Tailwind CSS v4 y Recharts** para la gestión operativa, abastecimiento inteligente, control de compras, agenda de producción de puertas, kardex de inventarios y auditoría con **Agente Guardián IA (Groq)** de **GRUPO DECORM**. Vinculado bidireccionalmente con Google Sheets mediante Google Apps Script (`dicorms_backend_unificado_v4_5.js`).
+Aplicación web unificada desarrollada en **React 19, Vite, Tailwind CSS v4, Recharts y jsPDF** para la operación diaria de talleres, bodega, instaladores, compras, costeo real por puerta y gobernanza con **Agente IA (Groq)** de **GRUPO DECORM**.
+
+Se conecta en tiempo real a Google Sheets mediante el backend unificado en Google Apps Script (`dicorms_backend_unificado_v4_8_1.js`) y se despliega automáticamente en **Vercel** desde la rama `main`.
 
 ---
 
-## 🏗️ Arquitectura del Sistema
+## 📱 Nivel de Adaptación Responsiva (Escritorio vs. Móvil)
+
+La aplicación mantiene **100% intacta la experiencia completa de escritorio (`>= 768px`, breakpoint `md:`)** y ofrece una **experiencia móvil-first dedicada (`< 768px`)** pensada para uso rápido en taller, bodega y obra sin scroll horizontal:
+
+| Módulo / Vista | Escritorio (`>= 768px`) | Móvil (`< 768px`) | Nivel de Adaptación Móvil |
+| :--- | :--- | :--- | :---: |
+| **Navegación Global** | Sidebar lateral fijo por grupos (`OPERAR`, `ABASTECER`, `CONTROLAR`, `CONTROL DE COMPRAS`) + Header completo | Header compacto con **Lupa de Stock**, Sync, badge de rol y botón **Más** (drawer) + **Barra inferior fija de 5 accesos** con `env(safe-area-inset-bottom)` | **100% Nativo Web** |
+| **Lupa — Consulta Rápida de Stock** | Disponible en catálogo | Bottom-sheet táctil con foco automático, búsqueda instantánea y tarjetas con **Stock Actual**, unidad, estado (`OK`/`REORDEN`/`CRÍTICO`) y `Ref $` | **100% Móvil-First** |
+| **1. Movimientos** (`MovimientosView`) | Tabla CRUD 12 columnas + modal completo | Selector táctil de tipo, stock visible al elegir SKU, stepper `− / +` (`inputMode="decimal"`), chips rápidos de taller, botón `min-h-[48px]` e historial en **tarjetas apiladas** | **100% Móvil-First** |
+| **2. Puertas** (`PuertasView`) | Tablero Kanban Drag & Drop (6 columnas) + Cuadrícula + Sprints | Chips desplazables de Taller y Estado + **tarjetas apiladas** con código, estado editable, cliente, modelo, medidas, color, taller y entrega | **100% Móvil-First** |
+| **3. Listas de Materiales** (`ListasMaterialesView`) | Vista dividida 12 cols (checklist izquierda + preview derecha) + Historial | **Switch de 2 pasos** (`1. Puertas` → `2. Lista y Envío`), chips por capa, tarjetas apiladas y **barra fija inferior** con **WhatsApp** (`navigator.share` / portapapeles) + **PDF / Excel / TSV** | **100% Móvil-First** |
+| **4. Instaladores** (`InstaladoresView`) | Tabla multi-lote 8 columnas + despachos por cuadrilla | **Tarjetas táctiles** con toggle Check grande, SKU, cantidad, encargado y acciones rápidas | **100% Móvil-First** |
+| **5. Alertas / Aprendizaje IA** (`AprendizajeIaView`) | Preguntas diarias + tabla editable de Receta Capa 3 | Tarjetas de preguntas 1-clic + **tarjetas apiladas** para Receta de Costeo Estándar (Capa 3) + badge combinado de pendientes/alertas | **100% Móvil-First** |
+| **Vistas Densas Secundarias** (`Materiales / Puerta`, `Catálogo`, `Cotizaciones`, `Compras`, `Solicitudes`, `Conciliación`, `Políticas`, `Control Error`, `Validar BOM`, `Precios Metales`, `Reglas IA`) | Experiencia completa de tablas, modales expandibles y edición masiva | Accesibles desde botón **Más** en header con aviso discreto superior *"Vista recomendada para escritorio"* (sin bloquear lectura ni acciones) | **Lectura / Operación Secundaria** |
+
+---
+
+## 🏗️ Arquitectura del Proyecto (`UI_REACT/`)
 
 ```text
 UI_REACT/
 ├── src/
-│   ├── assets/               # Logotipos y recursos estáticos
-│   ├── components/           # Componentes UI reutilizables
-│   │   ├── Badge.jsx                 # Pills y badges de estado
-│   │   ├── Header.jsx                # Barra superior con breadcrumb y perfil
-│   │   ├── Navbar.jsx                # Barra de navegación
-│   │   ├── Sidebar.jsx               # Menú lateral con soporte RBAC por rol
-│   │   ├── Modal.jsx                 # Contenedor base de ventanas modales
-│   │   ├── AgenteGuardianModal.jsx   # Modal interceptor de IA Guardián (Groq)
-│   │   ├── forecast/                 # Tarjetas y gráficos del motor de pronóstico
-│   │   └── v43/                      # Modales de control de compras (SDD-013)
-│   │       ├── BomValidacionModal.jsx   # Crear/Editar línea de receta BOM
-│   │       ├── BomAprobarModal.jsx      # Aprobación y sync oficial a BOM_Puertas
-│   │       ├── PoliticaSkuModal.jsx     # Configuración de Cubeta A/B y colchón
-│   │       ├── ControlErrorModal.jsx    # Cierre semanal y auditoría matemática
-│   │       └── MetalPrecioModal.jsx     # Cotización Didelco vs Lemus ([÷ 1.13])
-│   ├── config/
-│   │   └── constants.js      # Constantes de talleres, estados y roles
-│   ├── context/
-│   │   └── AuthContext.jsx   # Autenticación JWT, roles y permisos RBAC
-│   ├── hooks/                # Hooks personalizados reutilizables
-│   │   ├── useCatalogo.js           # Cache en memoria del catálogo para modales
-│   │   ├── useIdempotentSubmit.js   # Prevención de doble clic y requestId único
-│   │   ├── useSmartPolling.js       # Sincronización multi-taller vía CacheService (GAS)
-│   │   └── useAgenteGuardian.js     # Interceptor de transacciones y gobernanza IA
+│   ├── components/
+│   │   ├── Header.jsx                    # Header adaptativo (Lupa Stock + Sync + Rol + botón Más en móvil)
+│   │   ├── Sidebar.jsx                   # Sidebar desktop RBAC + barra inferior 5 accesos + drawer Más
+│   │   ├── QuickStockSearchModal.jsx     # Buscador rápido de existencias (Lupa móvil)
+│   │   ├── SearchableSkuSelect.jsx       # Selector avanzado de SKUs con DataGrid
+│   │   ├── AgenteGuardianModal.jsx       # Interceptor IA Guardián (Groq)
+│   │   ├── PuertaMedidasReportCard.jsx   # Informe de medidas entrada vs. fabricación (piso/tubo)
+│   │   ├── AjustesMedidasPuertaModal.jsx # Parámetros configurables (6.5 / 7.0 / 11.5 cm)
+│   │   ├── ImportarPreciosModal.jsx      # Importador de precios en lote / texto con alerta de inflación
+│   │   ├── v43/                          # Modales de control de compras (SDD-013)
+│   │   └── forecast/                     # Componentes visuales de pronóstico EMA
+│   ├── hooks/
+│   │   ├── useSmartPolling.js            # Sincronización liviana por versión de dominio (CacheService)
+│   │   ├── useAgenteGuardian.js          # Validación preventiva en vivo con Groq + fallback
+│   │   ├── useCatalogo.js                # Caché en memoria de catálogo
+│   │   └── useIdempotentSubmit.js        # Prevención de doble envío + operation_id/requestId
 │   ├── services/
-│   │   └── api.js            # Cliente universal HTTPS/JSON con fallback y sub-APIs
-│   └── views/                # Vistas de módulos principales
-│       ├── DashboardView.jsx        # Tablero de control operativo y KPIs
-│       ├── MovimientosView.jsx      # Entregas a taller con intercepción de Guardián IA
-│       ├── InstaladoresView.jsx     # Despacho con Check a instaladores en obra
-│       ├── PuertasView.jsx          # Agenda Kanban/Grid de puertas, sprints y vidrios/platinas
-│       ├── CotizacionesView.jsx     # Generador formal de cotizaciones
-│       ├── ComprasView.jsx          # Compras y regularización DTE
-│       ├── CatalogoView.jsx         # Catálogo maestro y kardex por SKU
-│       ├── ConciliacionView.jsx     # Cruce físico vs teórico y equivalencias
-│       ├── PrestamosView.jsx        # Custodia de herramientas y equipos (EQU-*)
-│       ├── BomValidadorView.jsx     # Módulo A: Validador de receta BOM
-│       ├── PoliticaSkuView.jsx      # Módulo B: Políticas Cubeta A/B
-│       ├── ControlErrorView.jsx     # Módulo C: Control semanal de error
-│       ├── MetalesPreciosView.jsx   # Módulo D: Precios Didelco vs. Lemus
-│       ├── SolicitudesView.jsx      # Solicitud Semanal, empaquetado a 6m y rondas 70/30 (v4.4)
-│       ├── ReglasAprendidasView.jsx # SDD-014: Auditoría Groq, gobernanza y reglas aprendidas
-│       └── forecast/                # Centro de alertas y pronóstico EMA
+│   │   └── api.js                        # Cliente unificado GAS (api, reqMetalApi, costeoApi, aprendizajeDiarioApi, preciosBatchApi, puertasAjustesApi, catalogoLifecycleApi)
+│   ├── utils/
+│   │   ├── materialesExport.js           # Generador unificado PDF (splitTextToSize), CSV UTF-8 BOM, TSV y WhatsApp
+│   │   └── medidasPuerta.js              # Motor de cálculo dimensional de puertas (con/sin piso)
+│   └── views/
+│       ├── MovimientosView.jsx           # Salidas, devoluciones, ajustes, Regla G-07 e idempotencia SDD-017
+│       ├── InstaladoresView.jsx          # Despachos multi-insumo por lote con Check y rebaja atómica
+│       ├── PuertasView.jsx               # Agenda Kanban/Grid, sprints, check Tiene Piso y medidas
+│       ├── ReqMetalesView.jsx            # Materiales y Costeo / Puerta (SDD-018: 3 capas + costeo real)
+│       ├── ListasMaterialesView.jsx      # Consulta, filtro por capa y descarga Individual/Consolidado/Historial
+│       ├── AprendizajeIaView.jsx         # Preguntas del Día (18:30) + Receta Costeo Estándar (Capa 3)
+│       ├── DashboardView.jsx             # Tablero operativo y KPIs
+│       ├── CatalogoView.jsx              # Catálogo maestro, Kardex y ciclo de vida SKU (SDD-015)
+│       ├── ComprasView.jsx               # Registro de compras, anti-duplicado y regularización DTE
+│       ├── CotizacionesView.jsx          # Cotizaciones multi-proveedor y emisión de OC
+│       ├── SolicitudesView.jsx           # Solicitud semanal, empaquetado 6m y rondas 70/30 (SDD-014)
+│       ├── ConciliacionView.jsx          # Conciliación física vs. teórica y equivalencias
+│       ├── PrestamosView.jsx             # Préstamos de equipos y herramientas (EQU-*)
+│       ├── PoliticaSkuView.jsx           # Políticas de compra Cubeta A/B
+│       ├── ControlErrorView.jsx          # Auditoría semanal de error de compras
+│       ├── BomValidadorView.jsx          # Validación de recetas BOM con maestro de taller
+│       ├── MetalesPreciosView.jsx        # Comparador Didelco vs. Lemus + importación 3 niveles (v4.7.1)
+│       ├── ReglasAprendidasView.jsx      # Reglas IA, Habilidades editables y Maestro Herrero IA
+│       └── forecast/                     # Motor de pronóstico EMA-1.1 y centro de alertas
 ```
 
 ---
 
-## 💻 Módulos y Funcionalidades Principales
+## 💻 Funcionalidades Clave por Evolución (`v4.5` → `v4.8.1`)
 
-### 1. OPERAR (Taller y Producción)
-* **Movimientos de Insumos (`MovimientosView`)**:
-  * Salidas a talleres canónicos (*Santa Ana, Sonsonate, Taller Central, Bodega*).
-  * **Intercepción Guardián IA**: Valida en tiempo real la **Regla G-07** (exigencia de SKU de puerta para insumos nobles `MET-`, `HER-`, `VID-`, `LIV-`).
-  * Devoluciones y ajustes de inventario con generación de ID trazable y concurrencia optimista.
-* **Insumos para Instaladores (`InstaladoresView`)**:
-  * Despacho por lotes (`LOT-YYMMDD-HHMM`) con verificación tipo checklist (*SI/NO*).
-  * Descuento atómico automático en `MOVIMIENTOSInsumosOperativo` con rol `INSTALADOR` y trazabilidad `mov_uid`.
-  * Filtro estricto anti-herramientas: impide registrar equipos `EQU-*` como insumos.
-* **Agenda de Puertas en Producción (`PuertasView`)**:
-  * **Modo Drag & Drop Kanban y Cuadrícula (Grid)**.
-  * **Sprints de Entregas (Estilo Trello)**: Botón *Completar Entregas* para archivar pedidos entregados del tablero y reiniciar la columna en 0, manteniéndolas 100% consultables en la cuadrícula.
-  * **Especificaciones Completas de Taller**: Campos rápidos y filtros para **Vidrios** (Nevado, Oscuro, 5mm, Espejo, etc.) y **Platinas** (1", 1 1/2", 2", decorativa, etc.).
-  * **Smart Polling en Vivo**: Sincronización automática entre Santa Ana, Sonsonate y Taller Central sin recargar la página.
+### 1. Operación de Taller, Bodega y Puertas (`OPERAR`)
+- **Movimientos de Insumos (`MovimientosView` — SDD-017):** tipos canónicos (`Salida`, `Devolución`, `Ajuste (+)`, `Ajuste (-)`), protección anti-doble-clic con `operation_id` estable, ventana anti-duplicado de 60 s en `_TXN`, validación en tiempo real de **Regla G-07** (vínculo obligatorio a puerta en `MET-`, `HER-`, `VID-`, `LIV-`) e intercepción del Agente Guardián IA.
+- **Agenda de Puertas (`PuertasView` — v4.6):** tablero Kanban Drag & Drop, cuadrícula, cierre de sprints de entregas, **check `Tiene Piso`** (descuento automático `6.5 cm` con piso / `7.0 cm` sin piso + `11.5 cm` tubo) con modal configurable (`Config_Medidas_Puerta`) y tarjeta de informe dimensional.
+- **Materiales y Costeo / Puerta (`ReqMetalesView` — SDD-016 + SDD-018):**
+  - Filtra estrictamente puertas en **`Por fabricar`**, **`En proceso`** y **`En armado`**.
+  - Captura por **3 capas**: **Capa 1 (`Metales MET`)**, **Capa 2 (`Herrajes HER` y `Pintura Especial PIN`)** y **Capa 3 (`Consumibles Estándar AUTO`)** calculada automáticamente desde `Receta_Costeo_Puerta` (`ABR-001`, `ABR-002`, `ABR-003`, `SEL-008`, `PIN-*`).
+  - **Invariante CA-01:** 100% planeación y costeo — **nunca** crea salidas en `MOVIMIENTOSInsumosOperativo` ni altera stock.
+  - Tarjeta colapsable de **Costeo Real Estimado de la Puerta** con alertas ámbar para SKUs con costo `$0.00`.
+- **Listas de Materiales (`ListasMaterialesView`):**
+  - Vista dedicada exclusivamente a consultar puertas, seleccionar `1..N`, filtrar por capa (**`Todos`** | **`Metales (MET)`** | **`Herrajes (HER)`** | **`Pintura (PIN)`**) y exportar en **WhatsApp**, **TSV**, **Excel (.csv UTF-8 BOM)** y **PDF** con registro `PMT-26-NNN` en `Req_Pedidos`.
+  - Generador **PDF sin recortes** (`splitTextToSize` multi-línea en `Material`, título dinámico por capa, puertas incluidas en cabecera y resumen por unidad al pie).
+  - Pestaña **Historial de Listas (`Req_Pedidos`)** con re-descarga directa desde `snapshot_json`.
+- **Insumos para Instaladores (`InstaladoresView`):** lotes por cuadrilla con Check de verificación y descuento atómico de inventario (`instaladores.createBatch`).
 
----
+### 2. Abastecimiento, Precios y Compras (`ABASTECER` / `CONTROL DE COMPRAS`)
+- **Abastecimiento & Forecast (`EMA-1.1`):** alertas rojo/ámbar, proyección a 30 días y aprendizaje de consumo.
+- **Solicitudes Semanales (`SolicitudesView`):** empaquetado de barras a 6.0 m, priorización de `Req_Metales` confirmados sobre `BOM_Puertas` y rondas 70%/30%.
+- **Importación de Precios en 3 Niveles (`MetalesPreciosView` + `ImportarPreciosModal` — v4.7.1):** semilla inicial, importación por lote/pegado con alerta automática de inflación (`>= 5%` en `Log_Agente_Eventos`) y extracción asistida desde texto de cotización.
+- **Ciclo de Vida de SKU (`CatalogoView` — SDD-015):** auditoría de referencias en 18 hojas antes de eliminar, inactivar, descontinuar con sustituto o fusionar SKUs.
 
-### 2. ABASTECER Y COMPRAS (v4.3, v4.4 & v4.5)
-* **Solicitudes Semanales y Empaquetado a 6m (`SolicitudesView`)**:
-  * Empaquetado de tubos y perfiles metálicos en múltiplos enteros de barras de 6 metros.
-  * Estrategia de rondas **70% preventiva (Miércoles) / 30% ajuste (Viernes)**.
-* **Validador de Receta BOM (`BomValidadorView`)**:
-  * Sustituye los checklists en papel con el maestro de taller.
-  * Sincronización oficial con `BOM_Puertas` y captura de variaciones de taller en `BOM_Observaciones`.
-* **Políticas de Compra por Cubeta A/B (`PoliticaSkuView`)**:
-  * **Cubeta A (`A_POR_PUERTA`):** Insumos críticos comprados exactos contra puerta confirmada.
-  * **Cubeta B (`B_MIN_MAX`):** Consumibles y tornillería con reposición por mínimos y máximos seguros.
-* **Control Semanal de Error de Compras (`ControlErrorView`)**:
-  * Auditoría matemática: Compra Ideal vs. Comprado Real, Costo de Exceso y Sesgo Neto.
-  * Botón interactivo **`[Copiar Resumen Gerencia]`** para WhatsApp y correo.
-* **Precios de Metales (`MetalesPreciosView`)**:
-  * Comparador Didelco vs. Lemus sin IVA con selector del mejor proveedor y botón helper **`[÷ 1.13]`**.
-* **Módulo Maestro de Cotizaciones (`CotizacionesView`)**:
-  * Solicitudes multi-proveedor, duplicación de plantilla `COT-26-NNN` y emisión de Órdenes de Compra formal (`OC-26-NNN`).
+### 3. Control e Inteligencia Artificial (`CONTROLAR`)
+- **Aprendizaje IA — Preguntas del Día (`AprendizajeIaView` — SDD-018):** cierre diario automático a las **18:30 (hora El Salvador)** y botón manual *"Ejecutar cierre de hoy"*. Detecta 4 señales (desviación de consumibles `>= 25%`, SKUs repetidos ausentes en BOM, precios `$0.00` y herrajes faltantes), genera máximo 5 preguntas/día con respuestas de 1 clic (`UPDATE_RECETA`, `ADD_REGLA`, `ADD_BOM_OBS`, `KEEP`, `DISMISS`) y pestaña editable de **Receta de Costeo Estándar (Capa 3)**.
+- **Guardián, Reglas y Maestro Herrero IA (`ReglasAprendidasView`):** gestión de reglas `RGL-001..015` (incluyendo `RGL-015` de tubo 4×2 galvanizado en Santa Ana vs. negro en Sonsonate), repositorio editable de `Agente_Habilidades` (`SKL-001`) y consulta técnica estructurada al **Maestro Herrero IA**.
 
 ---
 
-### 3. AUDITORÍA, REGLAS Y AGENTE GUARDIÁN IA (SDD-014)
-* **Gobernanza Humana y Reglas Aprendidas (`ReglasAprendidasView`)**:
-  * Visualización y control de estado de reglas operativas: `ACTIVA`, `PROPUESTA`, `INACTIVA`.
-  * Historial de eventos en vivo registrado en la hoja `Log_Agente_Eventos`.
-  * **Auditoría Semanal con Groq**: Botón para analizar los últimos 40 eventos operativos y generar sugerencias normativas y arquitectónicas basadas en el modelo `openai/gpt-oss-120b`.
-  * **Zero-Leak Proxy**: La API Key de Groq reside exclusivamente en `ScriptProperties` de Google Apps Script; el cliente frontend nunca expone credenciales.
-
----
-
-## 🪝 Hooks Personalizados Disponibles (`src/hooks/`)
-
-1. **`useSmartPolling({ domains, onDomainChange, intervalMs })`**:
-   Consulta marcas de tiempo livianas en `CacheService` de Apps Script. Solo descarga datos pesados cuando detecta cambios reales en inventario, compras o agenda de puertas.
-2. **`useAgenteGuardian({ modulo, onBlocked, onWarning })`**:
-   Intercepta mutaciones de inventario y compras, evaluando reglas activas en local y mediante el endpoint de validación del backend.
-3. **`useCatalogo(options)`**:
-   Cache en memoria (TTL 5 min) para selectores y datalists de SKUs en ventanas modales.
-4. **`useIdempotentSubmit(submitFn, options)`**:
-   Previene dobles clics accidentales, inyecta `requestId` único y estandariza los mensajes de error.
-
----
-
-## 🔒 Matriz de Seguridad y Roles (RBAC)
+## 🔒 Matriz de Roles (RBAC)
 
 | Módulo / Acción | `admin` | `compras` | `bodega` | `taller` | `lectura` |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Tablero & Catálogo** | Lectura/Escritura | Lectura/Escritura | Lectura | Lectura | Solo Lectura |
+| **Dashboard, Catálogo & Kardex** | Total | Lectura/Escritura | Lectura | Lectura | Solo Lectura |
 | **Movimientos & Instaladores** | Total | Total | Total | Entregas | Solo Lectura |
-| **Agenda de Puertas** | Total | Total | Total | Flujo Taller | Solo Lectura |
-| **Cotizaciones & Ordenes Compra** | Total | Total | Consulta | - | Solo Lectura |
-| **Solicitudes & Empaquetado 6m** | Total | Total | Consulta | - | Solo Lectura |
-| **Reglas Aprendidas & Auditoría IA** | Total | Consulta | Consulta | - | Solo Lectura |
+| **Agenda de Puertas** | Total | Total | Lectura | Flujo Taller | Solo Lectura |
+| **Materiales / Puerta & Costeo** | Total | Total | Consulta/Export | Captura/Confirm. | Solo Lectura |
+| **Listas de Materiales (Descarga)** | Total + Registro | Total + Registro | Total + Registro | Descarga local | Descarga local |
+| **Compras, Cotizaciones & Solicitudes** | Total | Total | Consulta/Recep. | — | Solo Lectura |
+| **Aprendizaje IA & Reglas IA** | Total | Total | Consulta | Consulta | Solo Lectura |
 
 ---
 
-## 🚀 Puesta en Marcha
+## 🚀 Instalación, Build y Pruebas
 
-### Requisitos Previos
-* Node.js v18+ y `npm`.
-
-### Instalación y Desarrollo
 ```bash
 cd UI_REACT
 npm install
-npm run dev
+npm run dev      # Desarrollo local en http://localhost:5173
+npm run build    # Compilación de producción en UI_REACT/dist/
 ```
-La aplicación inicia en `http://localhost:5173`.
 
-### Compilación para Producción
+Suite de validación integral desde la raíz del repositorio:
 ```bash
-npm run build
+python scripts/unit_tests_decorm.py   # 27/27 pruebas unitarias (backend + frontend + móvil-first)
 ```
-Genera los binarios optimizados en `UI_REACT/dist/` listos para ser desplegados en Vercel, Netlify o cualquier servidor web.
 
 ---
 
-## 🔗 Vinculación con Google Apps Script
-El cliente API en `src/services/api.js` interactúa con el backend maestro (`dicorms_backend_unificado_v4_5.js`) desplegado como Web App:
-* **Manejo CORS:** Envía peticiones `POST` en texto plano (`text/plain;charset=utf-8`) para evitar bloqueos por *preflight* OPTIONS del navegador.
-* **Fallback Automático:** En caso de corte momentáneo de POST, conmuta de forma transparente a peticiones `GET` autenticadas con parámetros codificados.
-* **Versionado de Cache:** `touchVersion` actualiza timestamps en `CacheService` tras cada escritura exitosa.
+## 🔗 Conexión con Backend Google Apps Script (`v4.8.1.0`)
+- Archivo de configuración: [`src/services/api.js`](src/services/api.js)
+- Web App activa: `https://script.google.com/macros/s/AKfycbz3zXre-hAND34mQdYScaFIcYv6mQ59GWF0OGPUHOQPywPOQXvAipK-pyOghKvUxn2G/exec`
+- Envío `POST` en `text/plain;charset=utf-8` sin *preflight* CORS, respaldo automático vía `GET` y sincronización inteligente por dominio con `getVersions` (`CacheService`).
