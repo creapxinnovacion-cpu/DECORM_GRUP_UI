@@ -19,7 +19,7 @@
       "group": "CAJA BLANCA",
       "name": "CB-03 handleSalesUploadPdf_() detecta duplicado SHA-256, idempotencia y valida config Drive",
       "status": "PASS",
-      "detail": "SHA-256 duplicado, idempotencia _TXN y validación Drive verificados."
+      "detail": "SHA-256 duplicado, idempotencia _TXN y modo Drive opcional (LOCAL-*) verificados."
     },
     {
       "group": "CAJA BLANCA",

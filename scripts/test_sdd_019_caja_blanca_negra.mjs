@@ -12,7 +12,7 @@ import crypto from 'crypto';
 import assert from 'assert';
 
 const ROOT = process.cwd();
-const BACKEND_PATH = path.join(ROOT, 'dicorms_backend_unificado_v5_0_0_0.js');
+const BACKEND_PATH = path.join(ROOT, 'dicorms_backend_unificado_v5_0_0_1.js');
 const BACKEND_CODE = fs.readFileSync(BACKEND_PATH, 'utf8');
 
 // ============================================================================
@@ -346,7 +346,7 @@ console.log('================ SUITE CAJA BLANCA & CAJA NEGRA (SDD-019 v5.0.0.0) 
 // ----------------------------------------------------------------------------
 runTest('CAJA BLANCA', 'CB-01 setupSDD019() crea 14 hojas, siembra 7 parámetros y es idempotente', () => {
   const env = buildGasSandbox();
-  assert.strictEqual(env.ctx.SCRIPT_CONFIG.VERSION, '5.0.0.0');
+  assert.strictEqual(env.ctx.SCRIPT_CONFIG.VERSION, '5.0.0.1');
   const r1 = env.ctx.setupSDD019();
   assert.strictEqual(r1.ok, true);
   assert.strictEqual(r1.total_sdd019_sheets, 14);
@@ -396,10 +396,13 @@ runTest('CAJA BLANCA', 'CB-03 handleSalesUploadPdf_() detecta duplicado SHA-256,
   assert.strictEqual(upDup.duplicado_detectado, true);
   assert.strictEqual(upDup.duplicado_de_order_id, up1.order_id);
 
-  // Falta VENTAS_PDF_FOLDER_ID -> CONFIG_REQUIRED
+  // Sin VENTAS_PDF_FOLDER_ID -> Drive es OPCIONAL: registra en Sheets con LOCAL-* y saved_in_drive=false
   env.props.delete('VENTAS_PDF_FOLDER_ID');
-  assertThrowsCode(() => env.ctx.handleSalesUploadPdf_({ fileName: 'x.pdf', base64: pdfB64 }, saira, 'REQ-102'), 'CONFIG_REQUIRED');
-  return 'SHA-256 duplicado, idempotencia _TXN y validación Drive verificados.';
+  const upLocal = env.ctx.handleSalesUploadPdf_({ fileName: 'sin_drive.pdf', texto_pdf: 'Orden directa sin Drive' }, saira, 'REQ-102');
+  assert.strictEqual(upLocal.ok, true);
+  assert.strictEqual(upLocal.saved_in_drive, false);
+  assert(String(upLocal.document_id).startsWith('LOCAL-'), 'document_id debe iniciar con LOCAL- cuando Drive no está configurado');
+  return 'SHA-256 duplicado, idempotencia _TXN y modo Drive opcional (LOCAL-*) verificados.';
 });
 
 runTest('CAJA BLANCA', 'CB-04 handleSalesInterpretPdf_() aplica anti-alucinación y separa múltiples puertas', () => {
