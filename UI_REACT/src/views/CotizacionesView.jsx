@@ -30,6 +30,7 @@ import {
   Check,
   ShoppingCart,
   Users,
+  Upload,
 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
@@ -46,6 +47,14 @@ import {
 import { Badge } from '../components/Badge';
 import { Modal } from '../components/Modal';
 import { DataGrid } from '../components/DataGrid';
+import { CargarCotizacionIaModal } from '../components/CargarCotizacionIaModal';
+
+const PROVEEDORES_CARGA_IA = [
+  { key: 'freund', nombre: 'Freund', label: 'Freund (Sin IVA)', incluyeIvaDefault: false },
+  { key: 'didelco', nombre: 'Didelco', label: 'Didelco (Sin IVA)', incluyeIvaDefault: false },
+  { key: 'lemus', nombre: 'Lemus', label: 'Lemus (Con IVA)', incluyeIvaDefault: true },
+  { key: 'santa_sofia', nombre: 'Ferretería Santa Sofía', label: 'Santa Sofía', incluyeIvaDefault: null },
+];
 
 export function CotizacionesView({ onNavigateCompras }) {
   const [loading, setLoading] = useState(true);
@@ -62,6 +71,7 @@ export function CotizacionesView({ onNavigateCompras }) {
   const [showItemLibreModal, setShowItemLibreModal] = useState(false);
   const [showPdfFinanzasModal, setShowPdfFinanzasModal] = useState(false);
   const [showPdfProveedorModal, setShowPdfProveedorModal] = useState(false);
+  const [cotizacionIaPreset, setCotizacionIaPreset] = useState(null);
   const [activeCotizacion, setActiveCotizacion] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -628,6 +638,26 @@ export function CotizacionesView({ onNavigateCompras }) {
               Nueva Cotización
             </button>
           </div>
+        </div>
+
+        {/* Botones rápidos: Cargar Cotización PDF / Foto para Aprender Precios */}
+        <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-800/80">
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mr-1">
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>Aprender Precios (PDF / Foto):</span>
+          </span>
+          {PROVEEDORES_CARGA_IA.map((prov) => (
+            <button
+              key={prov.key}
+              type="button"
+              onClick={() => setCotizacionIaPreset(prov)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-800 text-slate-200 hover:text-amber-300 border border-slate-700/90 hover:border-amber-500/50 text-xs font-bold transition cursor-pointer min-h-[38px]"
+              title={`Subir cotización en PDF o foto de ${prov.nombre} para extraer y actualizar precios con IA`}
+            >
+              <Upload className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>{prov.label}</span>
+            </button>
+          ))}
         </div>
 
         {/* Tarjetas KPI */}
@@ -2148,6 +2178,14 @@ export function CotizacionesView({ onNavigateCompras }) {
           </div>
         </div>
       )}
+
+      {/* Modal IA: Carga de Cotización en PDF o Foto para Aprender y Actualizar Precios */}
+      <CargarCotizacionIaModal
+        isOpen={Boolean(cotizacionIaPreset)}
+        onClose={() => setCotizacionIaPreset(null)}
+        presetProveedor={cotizacionIaPreset}
+        onSaved={() => fetchData()}
+      />
     </div>
   );
 }
