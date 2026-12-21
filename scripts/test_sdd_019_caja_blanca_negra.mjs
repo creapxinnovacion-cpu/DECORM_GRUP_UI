@@ -12,7 +12,7 @@ import crypto from 'crypto';
 import assert from 'assert';
 
 const ROOT = process.cwd();
-const BACKEND_PATH = path.join(ROOT, 'dicorms_backend_unificado_v5_0_0_1.js');
+const BACKEND_PATH = path.join(ROOT, 'dicorms_backend_unificado_v5_0_0_2.js');
 const BACKEND_CODE = fs.readFileSync(BACKEND_PATH, 'utf8');
 
 // ============================================================================
@@ -150,6 +150,7 @@ function buildGasSandbox() {
 
   const cache = new Map();
   const driveFiles = [];
+  const sleepCalls = [];
   let groqMockHandler = () => ({
     ok: true,
     data: {
@@ -255,6 +256,7 @@ function buildGasSandbox() {
       base64Decode: (b64) => Buffer.from(String(b64), 'base64'),
       base64Encode: (bytes) => Buffer.from(Array.isArray(bytes) ? bytes.map((b) => (b < 0 ? b + 256 : b)) : String(bytes)).toString('base64'),
       newBlob: (bytes, mime, name) => ({ bytes, mime, name }),
+      sleep: (ms) => { sleepCalls.push(Number(ms)); },
       getUuid: () => crypto.randomUUID(),
       formatDate: (d, _tz, fmt) => {
         const dt = d instanceof Date ? d : new Date(d);
@@ -285,7 +287,7 @@ function buildGasSandbox() {
   vm.runInContext(
     BACKEND_CODE + '\n;this.__SCRIPT_CONFIG = SCRIPT_CONFIG; this.__ROLE_PERMISSIONS = ROLE_PERMISSIONS;',
     sandbox,
-    { filename: 'dicorms_backend_unificado_v5_0_0_0.js' }
+    { filename: 'dicorms_backend_unificado_v5_0_0_2.js' }
   );
   sandbox.SCRIPT_CONFIG = sandbox.__SCRIPT_CONFIG;
   sandbox.ROLE_PERMISSIONS = sandbox.__ROLE_PERMISSIONS;
@@ -299,6 +301,7 @@ function buildGasSandbox() {
     preciosSS,
     props,
     driveFiles,
+    sleepCalls,
     setGroqMock: (fn) => { groqMockHandler = fn; },
   };
 }
@@ -346,7 +349,7 @@ console.log('================ SUITE CAJA BLANCA & CAJA NEGRA (SDD-019 v5.0.0.0) 
 // ----------------------------------------------------------------------------
 runTest('CAJA BLANCA', 'CB-01 setupSDD019() crea 14 hojas, siembra 7 parámetros y es idempotente', () => {
   const env = buildGasSandbox();
-  assert.strictEqual(env.ctx.SCRIPT_CONFIG.VERSION, '5.0.0.1');
+  assert.strictEqual(env.ctx.SCRIPT_CONFIG.VERSION, '5.0.0.2');
   const r1 = env.ctx.setupSDD019();
   assert.strictEqual(r1.ok, true);
   assert.strictEqual(r1.total_sdd019_sheets, 14);
@@ -425,7 +428,7 @@ runTest('CAJA BLANCA', 'CB-05 handleSalesCorrectExtraction_() actualiza campo y 
   env.ctx.setupSDD019();
   const daniela = { username: 'daniela', role: 'ventas' };
   const up = env.ctx.handleSalesUploadPdf_({ fileName: 'corr.pdf', base64: Buffer.from('PDF2').toString('base64') }, daniela, 'REQ-300');
-  env.ctx.handleSalesInterpretPdf_({ order_id: up.order_id, texto_pdf: 'Texto' }, daniela, 'REQ-301');
+  env.ctx.handleSalesInterpretPdf_({ order_id: up.order_id, texto_pdf: 'Orden de puerta cliente prueba para correccion' }, daniela, 'REQ-301');
   const door2 = env.ctx.handleSalesGetExtraction_({ order_id: up.order_id }).puertas[1];
 
   const corr = env.ctx.handleSalesCorrectExtraction_({ door_id: door2.door_id, campo: 'alto', valor_corregido: '210' }, daniela);
@@ -462,7 +465,7 @@ runTest('CAJA BLANCA', 'CB-06 Clasificación de dificultad Nivel 1/2/3 + pesos d
   }));
 
   const up = env.ctx.handleSalesUploadPdf_({ fileName: 'niv.pdf', base64: Buffer.from('N').toString('base64') }, saira, 'REQ-400');
-  env.ctx.handleSalesInterpretPdf_({ order_id: up.order_id, texto_pdf: '3 puertas' }, saira, 'REQ-401');
+  env.ctx.handleSalesInterpretPdf_({ order_id: up.order_id, texto_pdf: 'Orden de 3 puertas para clasificacion de dificultad' }, saira, 'REQ-401');
   const puertas = env.ctx.handleSalesGetExtraction_({ order_id: up.order_id }).puertas;
 
   const c1 = env.ctx.handleSupervisionClassifyDifficulty_({ door_id: puertas[0].door_id }, enmanuel);
@@ -578,6 +581,84 @@ runTest('CAJA BLANCA', 'CB-10 handleAdminResolveParamProposal_() restringido est
   return 'Gobernanza exclusiva de admin sobre parámetros IA verificada.';
 });
 
+runTest('CAJA BLANCA', 'CB-11 Chunking multi-página v5.0.0.2, multi-cliente, max_tokens 4096 y pausa 300ms / retry 429', () => {
+  const env = buildGasSandbox();
+  env.ctx.setupSDD019();
+  assert.strictEqual(env.ctx.SCRIPT_CONFIG.VERSION, '5.0.0.2', 'VERSION debe ser 5.0.0.2');
+  assert(BACKEND_CODE.includes('max_tokens: 4096'), 'callGroqJson_ debe incluir max_tokens: 4096');
+
+  const multiPageText = [
+    '--- PÁGINA 1 ---\nCLIENTE SAIRA\nCliente: María López\nModelo: IMPERIUM 210x100 cm Santa Ana',
+    '--- PÁGINA 2 ---\nCLIENTE SAIRA\nCliente: María López\nModelo: LYNUX 205x95 cm Santa Ana',
+    '--- PÁGINA 3 ---\nCLIENTE DANIELA\nCliente: Carlos Pérez\nModelo: DAIKOR 215x110 cm Sonsonate',
+    '--- PÁGINA 4 ---\nCLIENTE DANIELA\nCliente: Carlos Pérez\nModelo: NYRIX 200x90 cm Sonsonate',
+    '--- PÁGINA 5 ---\nCLIENTE SAIRA\nCliente: María López\nModelo: ITZEL 210x100 cm Santa Ana',
+  ].join('\n\n');
+
+  const chunks = env.ctx.splitPdfTextIntoChunksV5_(multiPageText, 2800);
+  assert.strictEqual(chunks.length, 3, '5 páginas pequeñas deben agruparse en 3 lotes (2+2+1)');
+
+  const saira = { username: 'saira', role: 'ventas' };
+  const up = env.ctx.handleSalesUploadPdf_({ fileName: 'AGENDA_23P.pdf', texto_pdf: multiPageText }, saira);
+
+  let callNum = 0;
+  let simulated429 = false;
+  env.setGroqMock(() => {
+    callNum++;
+    if (callNum === 2 && !simulated429) {
+      simulated429 = true;
+      return { ok: false, error: 'GROQ_HTTP_ERROR_429', message: 'Rate limit exceeded' };
+    }
+    if (callNum === 1) {
+      return {
+        ok: true,
+        data: {
+          puertas: [
+            { cliente: 'María López', responsable: 'SAIRA', taller: 'Santa Ana', modelo: 'IMPERIUM', alto: '210', ancho: '100', unidad: 'cm' },
+          ],
+        },
+      };
+    }
+    if (callNum === 3) {
+      return {
+        ok: true,
+        data: {
+          puertas: [
+            { cliente: 'Carlos Pérez', responsable: 'DANIELA', taller: 'Sonsonate', modelo: 'DAIKOR', alto: '215', ancho: '110', unidad: 'cm' },
+          ],
+        },
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        puertas: [
+          { cliente: 'María López', responsable: 'SAIRA', taller: 'Santa Ana', modelo: 'ITZEL', alto: '210', ancho: '100', unidad: 'cm' },
+        ],
+      },
+    };
+  });
+
+  const interp = env.ctx.handleSalesInterpretPdf_({ order_id: up.order_id, texto_pdf: multiPageText }, saira);
+  assert.strictEqual(interp.lotes_procesados, 3);
+  assert.strictEqual(interp.puertas_detectadas, 3);
+  assert.strictEqual(interp.errores_lotes.length, 0, 'Retry 429 debe recuperar el lote 2 sin error');
+
+  // Pausas esperadas: 300ms antes de lote 2, 1500ms por retry 429 en lote 2, 300ms antes de lote 3
+  assert.deepStrictEqual(env.sleepCalls, [300, 1500, 300], 'Secuencia de pausas anti-429 incorrecta: ' + JSON.stringify(env.sleepCalls));
+
+  const ordenesRes = env.ctx.handleSalesListOrders_({});
+  const ordenes = ordenesRes.rows || ordenesRes.items || ordenesRes.ordenes || [];
+  const ord = ordenes.find((o) => o.order_id === up.order_id);
+  assert(ord, 'La orden debe aparecer en sales.listOrders');
+  assert.strictEqual(ord.cliente, 'MULTI-CLIENTE (2 clientes)');
+  assert.strictEqual(Number(ord.num_puertas), 3);
+
+  const ext = env.ctx.handleSalesGetExtraction_({ order_id: up.order_id });
+  assert(ext.especificaciones[0].observaciones.includes('Resp: SAIRA'), 'Debe preservar responsable en observaciones');
+  return 'v5.0.0.2: 3 lotes, retry 429 (300/1500/300ms), MULTI-CLIENTE (2 clientes) y max_tokens 4096 validados.';
+});
+
 // ----------------------------------------------------------------------------
 // PRUEBAS DE CAJA NEGRA (Black-Box: contratos de API por perfil y bordes)
 // ----------------------------------------------------------------------------
@@ -604,7 +685,7 @@ runTest('CAJA NEGRA', 'CN-01 Perfil Saira (ventas): E2E completo con precios ais
   const saira = { username: 'saira', role: 'ventas' };
 
   const up = callApiAs(env, saira, 'sales.uploadPdf', { fileName: 'saira.pdf', base64: Buffer.from('SAIRA-PDF').toString('base64') }, 'BB-01');
-  callApiAs(env, saira, 'sales.interpretPdf', { order_id: up.order_id, texto_pdf: 'Orden Saira' }, 'BB-02');
+  callApiAs(env, saira, 'sales.interpretPdf', { order_id: up.order_id, texto_pdf: 'Orden Saira puertas principales 215x120 cm' }, 'BB-02');
   const ext = callApiAs(env, saira, 'sales.getExtraction', { order_id: up.order_id });
   const doorId = ext.puertas[0].door_id;
 
@@ -632,7 +713,7 @@ runTest('CAJA NEGRA', 'CN-02 Perfil Enmanuel (supervisor): agenda sin precios, d
   const enmanuel = { username: 'enmanuel', role: 'supervisor' };
 
   const up = callApiAs(env, saira, 'sales.uploadPdf', { fileName: 'sup.pdf', base64: Buffer.from('SUP').toString('base64') }, 'BB-10');
-  callApiAs(env, saira, 'sales.interpretPdf', { order_id: up.order_id, texto_pdf: 'Orden Sup' }, 'BB-11');
+  callApiAs(env, saira, 'sales.interpretPdf', { order_id: up.order_id, texto_pdf: 'Orden Supervisión puertas 215x120 cm' }, 'BB-11');
   const doorId = callApiAs(env, saira, 'sales.getExtraction', { order_id: up.order_id }).puertas[0].door_id;
   callApiAs(env, saira, 'sales.saveDoorPrice', { door_id: doorId, order_id: up.order_id, precio_venta: 600 }, 'BB-12');
   callApiAs(env, saira, 'sales.validateOrder', { order_id: up.order_id }, 'BB-13');
@@ -725,7 +806,7 @@ runTest('CAJA NEGRA', 'CN-05 Integración Frontend UI_REACT v5.0.0.0 (servicios,
 });
 
 console.log('==================================================================================');
-console.log(`RESUMEN SDD-019: ${passed}/${passed + failed} PASS (Caja Blanca: 10, Caja Negra: 5)`);
+console.log(`RESUMEN SDD-019: ${passed}/${passed + failed} PASS (Caja Blanca: 11, Caja Negra: 5)`);
 
 fs.writeFileSync(
   path.join(ROOT, 'scripts/test_results_sdd019.json'),

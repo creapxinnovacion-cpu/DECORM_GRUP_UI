@@ -1,6 +1,6 @@
 {
-  "total": 15,
-  "passed": 15,
+  "total": 16,
+  "passed": 16,
   "failed": 0,
   "results": [
     {
@@ -62,6 +62,12 @@
       "name": "CB-10 handleAdminResolveParamProposal_() restringido estrictamente a admin",
       "status": "PASS",
       "detail": "Gobernanza exclusiva de admin sobre parámetros IA verificada."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-11 Chunking multi-página v5.0.0.2, multi-cliente, max_tokens 4096 y pausa 300ms / retry 429",
+      "status": "PASS",
+      "detail": "v5.0.0.2: 3 lotes, retry 429 (300/1500/300ms), MULTI-CLIENTE (2 clientes) y max_tokens 4096 validados."
     },
     {
       "group": "CAJA NEGRA",
