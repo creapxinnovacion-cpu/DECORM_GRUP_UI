@@ -22,6 +22,8 @@ import {
   Brain,
   Lightbulb,
   FileDown,
+  FileUp,
+  Briefcase,
   Search,
   Menu,
 } from 'lucide-react';
@@ -122,6 +124,21 @@ const MODULE_META = {
     title: 'Agente Guardián IA & Reglas Aprendidas (SDD-014)',
     desc: 'Gobernanza humana de reglas operativas, registro de eventos y auditoría semanal con Groq.',
     icon: Brain,
+  },
+  'ventas-pdf': {
+    title: 'Ventas PDF · Interpretación y Precios Privados (v5.0)',
+    desc: 'Carga de órdenes PDF a Drive privado, extracción asistida Groq, corrección y precios en libro aislado.',
+    icon: FileUp,
+  },
+  'supervision-ia': {
+    title: 'Supervisión IA · Agenda, Dificultad y README (v5.0)',
+    desc: 'Agenda técnica validada sin precios, clasificación Nivel 1/2/3, fichas README y propuestas de parámetros IA.',
+    icon: Sparkles,
+  },
+  'bodega-propuestas': {
+    title: 'Bodega y Propuestas de Gasto (v5.0)',
+    desc: 'Pedidos validados sin precios, consolidado vs. stock y resolución individual de gastos (Sonsonate y Santa Ana).',
+    icon: Briefcase,
   },
 };
 

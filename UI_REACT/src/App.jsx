@@ -25,6 +25,9 @@ import { ReglasAprendidasView } from './views/ReglasAprendidasView';
 import { ReqMetalesView } from './views/ReqMetalesView';
 import { AprendizajeIaView } from './views/AprendizajeIaView';
 import { ListasMaterialesView } from './views/ListasMaterialesView';
+import { VentasPdfView } from './views/ventas-pdf/VentasPdfView';
+import { SupervisorAgendaView } from './views/supervision/SupervisorAgendaView';
+import { BodegaComprasV5View } from './views/bodega-compras/BodegaComprasV5View';
 
 const DESKTOP_RECOMMENDED_TABS = new Set([
   'catalogo',
@@ -139,6 +142,9 @@ function MainLayout() {
           {activeTab === 'validar-bom' && <BomValidadorView />}
           {activeTab === 'metales-precios' && <MetalesPreciosView />}
           {activeTab === 'reglas-aprendidas' && <ReglasAprendidasView />}
+          {activeTab === 'ventas-pdf' && <VentasPdfView />}
+          {activeTab === 'supervision-ia' && <SupervisorAgendaView />}
+          {activeTab === 'bodega-propuestas' && <BodegaComprasV5View />}
         </main>
       </div>
 

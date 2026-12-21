@@ -27,6 +27,8 @@ import {
   Hammer,
   Lightbulb,
   FileDown,
+  FileUp,
+  Briefcase,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, aprendizajeDiarioApi } from '../services/api';
@@ -127,6 +129,9 @@ export function Sidebar({
         { id: 'validar-bom', label: 'Validar Receta BOM', shortLabel: 'Val. BOM', icon: Layers, roles: ['admin', 'compras', 'bodega', 'taller', 'lectura'] },
         { id: 'metales-precios', label: 'Precios Metales', shortLabel: 'Metales', icon: TrendingDown, roles: ['admin', 'compras', 'bodega', 'lectura'] },
         { id: 'reglas-aprendidas', label: 'Guardián y Reglas IA', shortLabel: 'Reglas IA', icon: Brain, roles: ['admin', 'compras', 'bodega', 'lectura'] },
+        { id: 'ventas-pdf', label: 'Ventas PDF', shortLabel: 'Ventas PDF', icon: FileUp, roles: ['admin', 'ventas'] },
+        { id: 'supervision-ia', label: 'Supervisión IA', shortLabel: 'Supervisión', icon: Sparkles, roles: ['admin', 'supervisor'] },
+        { id: 'bodega-propuestas', label: 'Bodega y Propuestas', shortLabel: 'Propuestas', icon: Briefcase, roles: ['admin', 'compras', 'bodega'] },
       ].filter((it) => !it.roles || !user || !user.role || it.roles.includes(user.role)),
     },
   ];

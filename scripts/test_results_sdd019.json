@@ -1,0 +1,109 @@
+{
+  "total": 17,
+  "passed": 17,
+  "failed": 0,
+  "results": [
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-01 setupSDD019() crea 14 hojas, siembra 7 parámetros y es idempotente",
+      "status": "PASS",
+      "detail": "14 hojas + 7 parámetros IA sembrados de forma idempotente."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-02 assertVentasPreciosAccess_() aísla precios por rol y lista blanca",
+      "status": "PASS",
+      "detail": "Todas las ramas de aislamiento de precios validadas."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-03 handleSalesUploadPdf_() detecta duplicado SHA-256, idempotencia y valida config Drive",
+      "status": "PASS",
+      "detail": "SHA-256 duplicado, idempotencia _TXN y modo Drive opcional (LOCAL-*) verificados."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-04 handleSalesInterpretPdf_() aplica anti-alucinación y separa múltiples puertas",
+      "status": "PASS",
+      "detail": "Separación multipuerta + regla anti-alucinación verificadas."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-05 handleSalesCorrectExtraction_() actualiza campo y guarda auditoría en Ventas_Correcciones",
+      "status": "PASS",
+      "detail": "Corrección humana y trazabilidad antes/después verificadas."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-06 Clasificación de dificultad Nivel 1/2/3 + pesos dinámicos desde Supervisor_Parametros_IA",
+      "status": "PASS",
+      "detail": "Niveles exactos: L1=0pts, L2=2pts, L3=8pts."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-07 handleSupervisionGetReadme_() calcula descuentos Piso/Tubo y alerta RGL-009 salitre",
+      "status": "PASS",
+      "detail": "README con descuentos exactos (-6.5 / -11.5 cm) y alerta RGL-009 verificado."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-08 Máquina de estados de propuestas de gasto: OBSERVACIONES->REENVIADA, cambio invalida AVALADA, RECHAZADA bloqueada",
+      "status": "PASS",
+      "detail": "Todas las transiciones de máquina de estados de gastos verificadas."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-09 Invariante CA-01 (0 movimientos) + separación RGL-015 (MET-001 vs MET-003)",
+      "status": "PASS",
+      "detail": "CA-01 (0 salidas) y RGL-015 (MET-001 faltante 4, MET-003 faltante 2) intactos."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-10 handleAdminResolveParamProposal_() restringido estrictamente a admin",
+      "status": "PASS",
+      "detail": "Gobernanza exclusiva de admin sobre parámetros IA verificada."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-11 Chunking multi-página v5.0.0.2, multi-cliente, max_tokens 4096 y pausa 300ms / retry 429",
+      "status": "PASS",
+      "detail": "v5.0.0.2: 3 lotes, retry 429 (300/1500/300ms), MULTI-CLIENTE (2 clientes) y max_tokens 4096 validados."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-12 sales.deleteOrder() anula orden/puertas sin tocar stock + fallback automático Groq model_not_found",
+      "status": "PASS",
+      "detail": "sales.deleteOrder (soft-delete auditado + CA-01) y cascada Groq verificados."
+    },
+    {
+      "group": "CAJA NEGRA",
+      "name": "CN-01 Perfil Saira (ventas): E2E completo con precios aislados y bloqueo en acciones admin",
+      "status": "PASS",
+      "detail": "Flujo E2E Saira + restricciones RBAC validados."
+    },
+    {
+      "group": "CAJA NEGRA",
+      "name": "CN-02 Perfil Enmanuel (supervisor): agenda sin precios, dificultad, README y bloqueo total de edición/precios",
+      "status": "PASS",
+      "detail": "Flujo E2E Enmanuel + cero exposición de precios validados."
+    },
+    {
+      "group": "CAJA NEGRA",
+      "name": "CN-03 Perfil Cristian (compras/bodega): pedidos técnicos sin precios + prepara y resuelve gastos Sonsonate/Santa Ana",
+      "status": "PASS",
+      "detail": "Flujo E2E Cristian (resolución gastos + aislamiento precios) validado."
+    },
+    {
+      "group": "CAJA NEGRA",
+      "name": "CN-04 Entradas inválidas y valores límite (VALIDATION / NOT_FOUND)",
+      "status": "PASS",
+      "detail": "Todos los rechazos de entrada inválida y borde verificados."
+    },
+    {
+      "group": "CAJA NEGRA",
+      "name": "CN-05 Integración Frontend UI_REACT v5.0.0.0 (servicios, hooks, 3 módulos y navegación RBAC)",
+      "status": "PASS",
+      "detail": "17 archivos frontend + navegación RBAC verificados."
+    }
+  ]
+}
