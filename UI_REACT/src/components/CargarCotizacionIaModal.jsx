@@ -18,11 +18,19 @@ import {
   Plus,
   Trash2,
   PackagePlus,
+  ShoppingCart,
 } from 'lucide-react';
 import { Modal } from './Modal';
 import { useCatalogo, invalidateCatalogoCache } from '../hooks/useCatalogo';
 import { api, preciosBatchApi } from '../services/api';
 import { extractPdfTextFromFile } from '../utils/pdfTextExtractor';
+
+const TALLERES_CANONICOS = ['Bodega', 'Sonsonate', 'Santa Ana', 'Taller Central', 'Instaladores'];
+const TIPOS_DTE_COMPRA = [
+  { value: 'CCF', label: 'CCF (DTE-03)' },
+  { value: 'Factura', label: 'Factura (DTE-01)' },
+  { value: 'Pendiente', label: 'Pendiente (máx. 5 días)' },
+];
 
 const IVA_RATE = 0.13;
 const IVA_FACTOR = 1 + IVA_RATE;
@@ -299,7 +307,8 @@ function guessFamiliaFromDesc(desc) {
   return 'CON';
 }
 
-export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSaved }) {
+export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSaved, mode = 'cotizacion' }) {
+  const isCompraMode = mode === 'compra';
   const { catalogo, loading: loadingCatalogo, refresh: refreshCatalogo } = useCatalogo();
 
   const fileInputRef = useRef(null);
@@ -311,6 +320,14 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
   );
   const [fecha, setFecha] = useState(() => new Date().toISOString().split('T')[0]);
   const [refDoc, setRefDoc] = useState('');
+  // Campos extra para mode="compra"
+  const [tallerDestino, setTallerDestino] = useState('Bodega');
+  const [tipoDte, setTipoDte] = useState('CCF');
+  const [numDte, setNumDte] = useState('');
+  const [observacionesCompra, setObservacionesCompra] = useState('');
+  const [actualizarPreciosTambien, setActualizarPreciosTambien] = useState(true);
+  const [duplicateWarning, setDuplicateWarning] = useState('');
+
   const [fileName, setFileName] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
@@ -340,6 +357,12 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
     setIvaProveedorDefault(ivaInit);
     setFecha(new Date().toISOString().split('T')[0]);
     setRefDoc('');
+    setTallerDestino('Bodega');
+    setTipoDte('CCF');
+    setNumDte('');
+    setObservacionesCompra('');
+    setActualizarPreciosTambien(true);
+    setDuplicateWarning('');
     setFileName('');
     setStageText('');
     setOcrProgress(0);
@@ -366,12 +389,14 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
       const skuClean = String(l.sku || 'SIN_MATCH').trim().toUpperCase() || 'SIN_MATCH';
       const isMatch = skuClean !== 'SIN_MATCH';
       const precioNum = Number(l.ultimo_precio || 0);
+      const cantNum = Number(l.cantidad || l.cant_recibida || 0);
       return {
         _id: `ln-${Date.now()}-${idx}`,
         incluir: isMatch && precioNum > 0,
         sku: skuClean,
         codigo_proveedor: String(l.codigo_proveedor || '').trim(),
         descripcion: String(l.descripcion || '').trim(),
+        cantidad: cantNum > 0 ? cantNum : 1,
         ultimo_precio: precioNum,
         incluye_iva: Boolean(resolvedIva),
         confianza: String(l.confianza || 'MEDIA').toUpperCase(),
@@ -510,6 +535,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
         sku: 'SIN_MATCH',
         codigo_proveedor: '',
         descripcion: '',
+        cantidad: 1,
         ultimo_precio: 0,
         incluye_iva: Boolean(ivaProveedorDefault),
         confianza: 'MEDIA',
@@ -606,9 +632,29 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
     }
   };
 
+  const lineasMarcadas = useMemo(() => lineas.filter((l) => l.incluir), [lineas]);
+
+  const invalidMarkedCount = useMemo(
+    () =>
+      lineasMarcadas.filter((l) => {
+        const badSku = !l.sku || l.sku === 'SIN_MATCH';
+        const badQty = isCompraMode && !(Number(l.cantidad) > 0);
+        const badPrice = !(Number(l.ultimo_precio) > 0);
+        return badSku || badQty || badPrice;
+      }).length,
+    [lineasMarcadas, isCompraMode]
+  );
+
   const lineasSeleccionadas = useMemo(
-    () => lineas.filter((l) => l.incluir && l.sku && l.sku !== 'SIN_MATCH' && Number(l.ultimo_precio) > 0),
-    [lineas]
+    () =>
+      lineasMarcadas.filter(
+        (l) =>
+          l.sku &&
+          l.sku !== 'SIN_MATCH' &&
+          Number(l.ultimo_precio) > 0 &&
+          (!isCompraMode || Number(l.cantidad) > 0)
+      ),
+    [lineasMarcadas, isCompraMode]
   );
 
   const sinMatchCount = useMemo(
@@ -623,30 +669,98 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
   );
 
   const handleAprobarYGuardar = async () => {
-    if (lineasSeleccionadas.length === 0) {
-      setErrorMsg('Marca al menos una fila con SKU interno válido (distinto de SIN_MATCH) y precio > 0.');
+    if (lineasSeleccionadas.length === 0 || invalidMarkedCount > 0) {
+      setErrorMsg(
+        isCompraMode
+          ? 'Revisa las filas marcadas: todas deben tener SKU válido (no SIN_MATCH), cantidad > 0 y precio > 0.'
+          : 'Marca al menos una fila con SKU interno válido (distinto de SIN_MATCH) y precio > 0.'
+      );
       return;
     }
     setSaving(true);
     setErrorMsg('');
+    setDuplicateWarning('');
     try {
-      const payload = lineasSeleccionadas.map((l) => ({
-        sku: l.sku,
-        proveedor: proveedor || presetProveedor?.nombre || 'Proveedor',
-        codigo_proveedor: l.codigo_proveedor,
-        descripcion: l.descripcion,
-        ultimo_precio: Number(l.ultimo_precio),
-        incluye_iva: Boolean(l.incluye_iva),
-        fecha: fecha || new Date().toISOString().split('T')[0],
-        ref: refDoc || fileName || 'Cotización IA',
-      }));
+      const fechaFinal = fecha || new Date().toISOString().split('T')[0];
+      const provFinal = proveedor || presetProveedor?.nombre || 'Proveedor';
+      const refFinal = refDoc || fileName || (isCompraMode ? 'Compra PDF/Foto' : 'Cotización IA');
 
-      const res = await preciosBatchApi.importBatch(payload);
-      setResultadoGuardado(res);
-      invalidateCatalogoCache();
-      if (onSaved) await onSaved(res);
+      if (isCompraMode) {
+        const compraRes = await api.createComprasBatch({
+          cabecera: {
+            fecha: fechaFinal,
+            proveedor: provFinal,
+            taller_destino: tallerDestino || 'Bodega',
+            tipo_dte: tipoDte || 'CCF',
+            n_dte: numDte.trim(),
+            n_cot_ref: refFinal,
+            observaciones: observacionesCompra.trim() || `Carga IA (${refFinal})`,
+          },
+          lineas: lineasSeleccionadas.map((l) => ({
+            sku: l.sku,
+            cant_pedida: Number(l.cantidad),
+            cant_recibida: Number(l.cantidad),
+            precio_unit_pagado: Number(l.ultimo_precio),
+          })),
+        });
+
+        let preciosRes = null;
+        if (actualizarPreciosTambien) {
+          try {
+            preciosRes = await preciosBatchApi.importBatch(
+              lineasSeleccionadas.map((l) => ({
+                sku: l.sku,
+                proveedor: provFinal,
+                codigo_proveedor: l.codigo_proveedor,
+                descripcion: l.descripcion,
+                ultimo_precio: Number(l.ultimo_precio),
+                incluye_iva: Boolean(l.incluye_iva),
+                fecha: fechaFinal,
+                ref: numDte.trim() || refFinal,
+              }))
+            );
+          } catch (preErr) {
+            console.warn('Compra registrada, pero no se pudieron actualizar precios:', preErr);
+          }
+        }
+
+        const mergedResult = {
+          mode: 'compra',
+          compras_registradas: compraRes?.count || lineasSeleccionadas.length,
+          importados: preciosRes?.importados || 0,
+          metales_actualizados: preciosRes?.metales_actualizados || 0,
+          alertas_inflacion: preciosRes?.alertas_inflacion || [],
+          ahorros_detectados: preciosRes?.ahorros_detectados || [],
+          omitidos: preciosRes?.omitidos || [],
+        };
+        setResultadoGuardado(mergedResult);
+        invalidateCatalogoCache();
+        if (onSaved) await onSaved(mergedResult);
+      } else {
+        const payload = lineasSeleccionadas.map((l) => ({
+          sku: l.sku,
+          proveedor: provFinal,
+          codigo_proveedor: l.codigo_proveedor,
+          descripcion: l.descripcion,
+          ultimo_precio: Number(l.ultimo_precio),
+          incluye_iva: Boolean(l.incluye_iva),
+          fecha: fechaFinal,
+          ref: refFinal,
+        }));
+
+        const res = await preciosBatchApi.importBatch(payload);
+        setResultadoGuardado({ mode: 'cotizacion', ...res });
+        invalidateCatalogoCache();
+        if (onSaved) await onSaved(res);
+      }
     } catch (err) {
-      setErrorMsg(err?.message || 'Error al guardar lote de precios.');
+      const msg = String(err?.message || 'Error al guardar.');
+      const code = String(err?.code || '');
+      if (code === 'DUPLICATE_PURCHASE' || msg.includes('DUPLICATE_PURCHASE') || msg.includes('409')) {
+        setDuplicateWarning(`Compra duplicada detectada (409 DUPLICATE_PURCHASE): ${msg}`);
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setSaving(false);
     }
@@ -667,8 +781,16 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
       maxWidth="max-w-6xl"
       title={
         <div className="flex items-center gap-2 flex-wrap">
-          <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
-          <span>Cargar Cotización (PDF / Foto) · Aprender Precios</span>
+          {isCompraMode ? (
+            <ShoppingCart className="w-5 h-5 text-sky-400 shrink-0" />
+          ) : (
+            <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
+          )}
+          <span>
+            {isCompraMode
+              ? 'Cargar Compra (PDF / Foto) · Entrada a Stock'
+              : 'Cargar Cotización (PDF / Foto) · Aprender Precios'}
+          </span>
           {presetProveedor?.label && (
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35">
               {presetProveedor.label}
@@ -695,7 +817,9 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
             />
           </div>
           <div className="sm:col-span-3">
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Fecha Cotización</label>
+            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">
+              {isCompraMode ? 'Fecha de Compra' : 'Fecha Cotización'}
+            </label>
             <input
               type="date"
               value={fecha}
@@ -705,7 +829,9 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
             />
           </div>
           <div className="sm:col-span-3">
-            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Referencia / N° Cotización</label>
+            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">
+              {isCompraMode ? 'N.º Cotización / Ref.' : 'Referencia / N° Cotización'}
+            </label>
             <input
               type="text"
               value={refDoc}
@@ -734,6 +860,66 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
               <span className="text-[10px] opacity-75">Recordado</span>
             </button>
           </div>
+
+          {/* Campos de Factura / DTE exclusivos del modo Compra */}
+          {isCompraMode && (
+            <>
+              <div className="sm:col-span-3">
+                <label className="text-[11px] font-bold text-sky-400 uppercase block mb-1">Taller Destino</label>
+                <select
+                  value={tallerDestino}
+                  onChange={(e) => setTallerDestino(e.target.value)}
+                  disabled={isBusy}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                >
+                  {TALLERES_CANONICOS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-3">
+                <label className="text-[11px] font-bold text-sky-400 uppercase block mb-1">Tipo de DTE</label>
+                <select
+                  value={tipoDte}
+                  onChange={(e) => setTipoDte(e.target.value)}
+                  disabled={isBusy}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                >
+                  {TIPOS_DTE_COMPRA.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-4">
+                <label className="text-[11px] font-bold text-sky-400 uppercase block mb-1">
+                  N.º DTE / Código de Generación (manual)
+                </label>
+                <input
+                  type="text"
+                  value={numDte}
+                  onChange={(e) => setNumDte(e.target.value)}
+                  placeholder="Pegar código de generación o N° factura"
+                  disabled={isBusy}
+                  className="w-full bg-slate-900 border border-sky-500/40 rounded-lg px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Observaciones</label>
+                <input
+                  type="text"
+                  value={observacionesCompra}
+                  onChange={(e) => setObservacionesCompra(e.target.value)}
+                  placeholder="Opcional..."
+                  disabled={isBusy}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+            </>
+          )}
         </div>
 
         {/* Zona Drag & Drop + Selector PDF / Foto + Cámara móvil */}
@@ -878,6 +1064,14 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
           )}
         </div>
 
+        {/* Advertencia 409 DUPLICATE_PURCHASE */}
+        {duplicateWarning && (
+          <div className="p-3.5 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-100 text-xs font-bold flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <span>{duplicateWarning}</span>
+          </div>
+        )}
+
         {/* Error */}
         {errorMsg && (
           <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-start gap-2">
@@ -896,15 +1090,25 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
           </div>
         )}
 
-        {/* Resumen tras guardar en Precios_Proveedor + Metales_Precios_Ref */}
+        {/* Resumen tras guardar */}
         {resultadoGuardado && (
           <div className="bg-emerald-500/10 border border-emerald-500/40 rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-2 text-emerald-300 font-black text-sm">
               <CheckCircle2 className="w-5 h-5 shrink-0" />
-              <span>¡Precios actualizados y aprendidos correctamente!</span>
+              <span>
+                {resultadoGuardado.mode === 'compra'
+                  ? `¡Entrada registrada en Compras (${resultadoGuardado.compras_registradas} línea(s) ingresadas a stock)!`
+                  : '¡Precios actualizados y aprendidos correctamente!'}
+              </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {resultadoGuardado.mode === 'compra' && (
+                <div className="bg-slate-950/70 border border-sky-500/40 rounded-xl p-2.5">
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Entradas Compras</div>
+                  <div className="text-xl font-black text-sky-400">{resultadoGuardado.compras_registradas || 0}</div>
+                </div>
+              )}
               <div className="bg-slate-950/70 border border-emerald-500/30 rounded-xl p-2.5">
                 <div className="text-[10px] uppercase font-bold text-slate-400">Precios_Proveedor</div>
                 <div className="text-xl font-black text-emerald-400">{resultadoGuardado.importados || 0}</div>
@@ -919,12 +1123,14 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                   {resultadoGuardado.alertas_inflacion?.length || 0}
                 </div>
               </div>
-              <div className="bg-slate-950/70 border border-emerald-500/30 rounded-xl p-2.5">
-                <div className="text-[10px] uppercase font-bold text-slate-400">Ahorros (≤-3%)</div>
-                <div className="text-xl font-black text-emerald-300">
-                  {resultadoGuardado.ahorros_detectados?.length || 0}
+              {resultadoGuardado.mode !== 'compra' && (
+                <div className="bg-slate-950/70 border border-emerald-500/30 rounded-xl p-2.5">
+                  <div className="text-[10px] uppercase font-bold text-slate-400">Ahorros (≤-3%)</div>
+                  <div className="text-xl font-black text-emerald-300">
+                    {resultadoGuardado.ahorros_detectados?.length || 0}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {resultadoGuardado.alertas_inflacion?.length > 0 && (
@@ -1028,12 +1234,13 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                   <tr className="bg-slate-950/90 text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-800">
                     <th className="p-2.5 w-8 text-center">Inc.</th>
                     <th className="p-2.5">SKU Interno</th>
-                    <th className="p-2.5 w-28">Cód. Prov.</th>
+                    <th className="p-2.5 w-24">Cód. Prov.</th>
                     <th className="p-2.5">Descripción</th>
-                    <th className="p-2.5 w-24 text-right">Precio $</th>
-                    <th className="p-2.5 w-28 text-center">IVA</th>
+                    {isCompraMode && <th className="p-2.5 w-20 text-right">Cant.</th>}
+                    <th className="p-2.5 w-24 text-right">{isCompraMode ? 'Precio Pag. $' : 'Precio $'}</th>
+                    <th className="p-2.5 w-24 text-center">IVA</th>
                     <th className="p-2.5 w-24 text-right">NETO S/IVA</th>
-                    <th className="p-2.5 w-20 text-center">Conf.</th>
+                    <th className="p-2.5 w-16 text-center">Conf.</th>
                     <th className="p-2.5 w-8"></th>
                   </tr>
                 </thead>
@@ -1042,11 +1249,12 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                     const isMissing = !ln.sku || ln.sku === 'SIN_MATCH';
                     const neto = calcNeto(ln.ultimo_precio, ln.incluye_iva);
                     const missingPrice = !(Number(ln.ultimo_precio) > 0);
+                    const badQty = isCompraMode && !(Number(ln.cantidad) > 0);
                     return (
                       <tr
                         key={ln._id}
                         className={
-                          isMissing
+                          isMissing || badQty
                             ? 'bg-amber-500/10 hover:bg-amber-500/15'
                             : 'bg-slate-900/50 hover:bg-slate-800/40'
                         }
@@ -1055,9 +1263,8 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                           <input
                             type="checkbox"
                             checked={ln.incluir}
-                            disabled={isMissing || missingPrice}
                             onChange={(e) => updateLinea(ln._id, { incluir: e.target.checked })}
-                            className="w-4 h-4 accent-amber-500 cursor-pointer disabled:opacity-40"
+                            className="w-4 h-4 accent-amber-500 cursor-pointer"
                           />
                         </td>
                         <td className="p-2">
@@ -1102,6 +1309,20 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200"
                           />
                         </td>
+                        {isCompraMode && (
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              value={ln.cantidad}
+                              onChange={(e) => updateLinea(ln._id, { cantidad: e.target.value })}
+                              className={`w-full bg-slate-950 border rounded-lg px-2 py-1 text-xs font-mono text-right font-bold ${
+                                badQty ? 'border-rose-400 text-rose-300' : 'border-sky-500/50 text-sky-300'
+                              }`}
+                            />
+                          </td>
+                        )}
                         <td className="p-2">
                           <input
                             type="number"
@@ -1238,7 +1459,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
                       />
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className={`grid ${isCompraMode ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
                         <div>
                           <span className="text-[10px] text-slate-400 uppercase font-bold block mb-0.5">Cód. Prov.</span>
                           <input
@@ -1248,8 +1469,28 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                             className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-200"
                           />
                         </div>
+                        {isCompraMode && (
+                          <div>
+                            <span className="text-[10px] text-sky-400 uppercase font-bold block mb-0.5">Cant. Recib.</span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              inputMode="decimal"
+                              value={ln.cantidad}
+                              onChange={(e) => updateLinea(ln._id, { cantidad: e.target.value })}
+                              className={`w-full bg-slate-900 border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold ${
+                                !(Number(ln.cantidad) > 0)
+                                  ? 'border-rose-400 text-rose-300'
+                                  : 'border-sky-500/50 text-sky-300'
+                              }`}
+                            />
+                          </div>
+                        )}
                         <div>
-                          <span className="text-[10px] text-slate-400 uppercase font-bold block mb-0.5">Precio $</span>
+                          <span className="text-[10px] text-slate-400 uppercase font-bold block mb-0.5">
+                            {isCompraMode ? 'Precio Pag. $' : 'Precio $'}
+                          </span>
                           <input
                             type="number"
                             step="0.01"
@@ -1290,34 +1531,81 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
         )}
 
         {/* Footer de acciones */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
-          <div className="text-xs text-slate-400">
-            {lineasSeleccionadas.length > 0 ? (
+        <div className="space-y-3 pt-3 border-t border-slate-800">
+          {isCompraMode && lineas.length > 0 && (
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={actualizarPreciosTambien}
+                onChange={(e) => setActualizarPreciosTambien(e.target.checked)}
+                className="w-4 h-4 accent-emerald-500"
+              />
               <span>
-                <strong className="text-emerald-400">{lineasSeleccionadas.length}</strong> precio(s) listos para actualizar en{' '}
-                <span className="font-mono text-slate-300">Precios_Proveedor</span>
+                Actualizar también precios en <span className="font-mono text-emerald-300">Precios_Proveedor</span> /{' '}
+                <span className="font-mono text-sky-300">Metales_Precios_Ref</span>
               </span>
-            ) : (
-              <span>Sube un PDF o foto para extraer precios con IA.</span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer min-h-[42px]"
-            >
-              Cerrar
-            </button>
-            <button
-              type="button"
-              disabled={isBusy || lineasSeleccionadas.length === 0}
-              onClick={handleAprobarYGuardar}
-              className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-2 cursor-pointer min-h-[42px] shadow-lg shadow-emerald-500/20 disabled:opacity-40"
-            >
-              {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-              <span>Aprobar y Actualizar Precios ({lineasSeleccionadas.length})</span>
-            </button>
+            </label>
+          )}
+
+          {invalidMarkedCount > 0 && (
+            <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                Hay {invalidMarkedCount} fila(s) marcada(s) con SIN_MATCH, cantidad ≤ 0 o precio ≤ 0. Corrige o desmarca antes de guardar.
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-400">
+              {lineasSeleccionadas.length > 0 ? (
+                isCompraMode ? (
+                  <span>
+                    <strong className="text-sky-400">{lineasSeleccionadas.length}</strong> ítem(s) listos para dar entrada en{' '}
+                    <span className="font-mono text-slate-300">Compras</span> ({tallerDestino})
+                  </span>
+                ) : (
+                  <span>
+                    <strong className="text-emerald-400">{lineasSeleccionadas.length}</strong> precio(s) listos para actualizar en{' '}
+                    <span className="font-mono text-slate-300">Precios_Proveedor</span>
+                  </span>
+                )
+              ) : (
+                <span>Sube un PDF o foto para extraer ítems con IA.</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer min-h-[42px]"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                disabled={isBusy || lineasSeleccionadas.length === 0 || invalidMarkedCount > 0}
+                onClick={handleAprobarYGuardar}
+                className={`px-5 py-2 rounded-xl font-black text-xs flex items-center gap-2 cursor-pointer min-h-[42px] shadow-lg disabled:opacity-40 ${
+                  isCompraMode
+                    ? 'bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-sky-500/20'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-emerald-500/20'
+                }`}
+              >
+                {saving ? (
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                ) : isCompraMode ? (
+                  <ShoppingCart className="w-4 h-4" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4" />
+                )}
+                <span>
+                  {isCompraMode
+                    ? `Registrar Entrada en Compras (${lineasSeleccionadas.length})`
+                    : `Aprobar y Actualizar Precios (${lineasSeleccionadas.length})`}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
