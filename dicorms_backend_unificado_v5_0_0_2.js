@@ -12549,3 +12549,90 @@ function handleExportsSupplyPdf_(params) {
   const consolidado = handleSupplyGetConsolidated_();
   return { ok: true, perfil: 'bodega_compras', incluye_precios: false, items: consolidado.items };
 }
+
+/* ---- UTILIDADES DE CONFIGURACIÓN Y CONSOLIDADO v5 (EJECUTABLES EN APPS SCRIPT) ---- */
+
+function crearHojaVentasPreciosV5() {
+  const props = PropertiesService.getScriptProperties();
+  let sheetId = props.getProperty('VENTAS_PRECIOS_SHEET_ID');
+  let ssPrecios;
+  if (!sheetId) {
+    ssPrecios = SpreadsheetApp.create('DICORMS_Ventas_Precios');
+    sheetId = ssPrecios.getId();
+    props.setProperty('VENTAS_PRECIOS_SHEET_ID', sheetId);
+    const sh = ssPrecios.getSheets()[0];
+    sh.setName('Ventas_Precios');
+    const hdr = ['door_id', 'order_id', 'precio_venta', 'moneda', 'notas_comerciales', 'usuario', 'updated_at'];
+    sh.getRange(1, 1, 1, hdr.length).setValues([hdr]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  } else {
+    ssPrecios = SpreadsheetApp.openById(sheetId);
+  }
+  Logger.log('✔ DICORMS_Ventas_Precios listo: ' + ssPrecios.getUrl());
+  return { ok: true, sheet_id: sheetId, url: ssPrecios.getUrl() };
+}
+
+function sincronizarVentasConsolidadoV5() {
+  const ss = getSpreadsheet_();
+  let sh = ss.getSheetByName('Ventas_Consolidado');
+  if (!sh) sh = ss.insertSheet('Ventas_Consolidado');
+  sh.clear();
+
+  const headers = [
+    'order_id', 'door_id', 'cliente', 'tipo', 'modelo', 'alto', 'ancho', 'unidad',
+    'lado_chapa', 'sentido_apertura', 'piso', 'vidrio', 'color', 'chambrana',
+    'cerradura', 'haladera', 'bisagras', 'estado', 'fecha_entrega', 'ubicacion',
+    'observaciones', 'pdf_nombre', 'updated_at',
+  ];
+  const ordenes = readSheetRowsV5_('Ventas_Ordenes');
+  const puertas = readSheetRowsV5_('Ventas_Puertas');
+  const specs = readSheetRowsV5_('Ventas_Especificaciones');
+
+  const rows = [headers];
+  puertas.forEach(function (pt) {
+    if (String(pt.estado || '').toUpperCase() === 'ANULADA') return;
+    const ord = ordenes.find(function (o) { return String(o.order_id) === String(pt.order_id); }) || {};
+    const sp = specs.find(function (s) { return String(s.door_id) === String(pt.door_id); }) || {};
+    rows.push([
+      pt.order_id || '', pt.door_id || '', pt.cliente || ord.cliente || '',
+      pt.tipo || '', pt.modelo || '', pt.alto || '', pt.ancho || '', pt.unidad || '',
+      pt.lado_chapa || '', pt.sentido_apertura || '', sp.piso || '', sp.vidrio || '',
+      sp.color || '', sp.chambrana || '', sp.cerradura || '', sp.haladera || '',
+      sp.bisagras || '', pt.estado || '', ord.fecha_entrega || '', ord.ubicacion || '',
+      sp.observaciones || '', ord.pdf_nombre || '', pt.updated_at || '',
+    ]);
+  });
+
+  sh.getRange(1, 1, rows.length, headers.length).setValues(rows);
+  sh.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  Logger.log('✔ Ventas_Consolidado actualizado con ' + (rows.length - 1) + ' puerta(s).');
+  return { ok: true, puertas: rows.length - 1 };
+}
+
+function crearUsuariosV5() {
+  const ss = getSpreadsheet_();
+  const shUsers = ss.getSheetByName('Usuarios') || ss.getSheetByName('_USERS') || ss.getSheetByName('USUARIOS');
+  if (!shUsers) throw new Error('No se encontró la hoja _USERS / Usuarios');
+
+  const data = shUsers.getDataRange().getValues();
+  const existentes = data.slice(1).map(function (r) {
+    return String(r[0] || '').trim().toLowerCase();
+  });
+
+  // Cambia estos PINs temporales antes o después de ejecutar con cambiarPinUsuario(usuario, nuevoPin)
+  const nuevos = [
+    { username: 'saira', nombre: 'Saira Ventas', rol: 'ventas', salt: 'salt_saira_v5', pin: '111111', taller: 'Todos' },
+    { username: 'daniela', nombre: 'Daniela Ventas', rol: 'ventas', salt: 'salt_daniela_v5', pin: '222222', taller: 'Todos' },
+  ];
+
+  const creados = [];
+  nuevos.forEach(function (u) {
+    if (existentes.indexOf(u.username) !== -1) return;
+    shUsers.appendRow([u.username, u.nombre, u.rol, u.salt, sha256_(u.pin), u.taller, true, 0, '']);
+    creados.push(u.username);
+  });
+
+  Logger.log('✔ Usuarios creados: ' + JSON.stringify(creados));
+  return { ok: true, creados: creados };
+}
