@@ -9488,22 +9488,30 @@ function handlePreciosExtraerDesdeTexto_(params, user) {
     .join('\n');
 
   const systemPrompt = [
-    'Eres un extractor técnico de precios de cotizaciones para Grupo Decorm (El Salvador).',
+    'Eres un extractor técnico de precios de cotizaciones y facturas para Grupo Decorm (El Salvador).',
     'Proveedores frecuentes: Didelco, Lemus (Construlemus), Freund, Ferretería Santa Sofía.',
-    'A partir del texto de la cotización y el catálogo de SKUs internos, extrae cada ítem con su SKU interno más probable.',
-    'Nunca inventes precios ni códigos. Si el texto dice "IVA incluido" o "precios con IVA", pon incluye_iva: true; si los precios son netos / sin IVA, pon incluye_iva: false.',
+    'A partir del texto de la cotización/factura y el catálogo de SKUs internos, extrae cada ítem con su SKU interno más probable.',
+    'REGLAS CRÍTICAS ANTI-ERROR DE PRECIO UNITARIO (OBLIGATORIAS):',
+    '- En Construlemus / Lemus ("Orden de Pedido"): columnas "Uni. | Nombre | P.Unitario | Exenta | Gravada". USAR SIEMPRE "P.Unitario" en precio_unitario, NUNCA "Gravada" ni "Total Venta". Pon "Gravada" en total_linea.',
+    '- En Ferretería Santa Sofía: si NO hay columna de precio unitario y hay 2 o más ítems, devuelve precio_unitario: 0 y sin_precio_unitario: true (NUNCA copies el Total global a ningún ítem). Si solo hay 1 ítem, calcula total_documento / cantidad.',
+    '- En Didelco y Freund: usar SIEMPRE la columna "Precio" (sin IVA) en precio_unitario, NUNCA la columna "Total" (pon esa columna en total_linea).',
+    '- Nunca inventes precios ni códigos. Si el texto dice "IVA incluido" o "precios con IVA" (o es Lemus/Santa Sofía), pon incluye_iva: true; si los precios son netos / sin IVA (Didelco/Freund), pon incluye_iva: false.',
     'Responde ESTRICTAMENTE en JSON con esta estructura:',
     '{',
     '  "proveedor_detectado": "Didelco | Lemus | Freund | Ferretería Santa Sofía | Otro",',
     '  "fecha_detectada": "YYYY-MM-DD",',
     '  "ref_detectada": "N° cotización o referencia",',
+    '  "total_documento": 0.00,',
     '  "lineas": [',
     '    {',
     '      "sku": "MET-001 (o SIN_MATCH si no corresponde a ningún SKU)",',
-    '      "codigo_proveedor": "...",',
+    '      "codigo_prov": "...",',
     '      "descripcion": "...",',
-    '      "ultimo_precio": 0.00,',
+    '      "cantidad": 1,',
+    '      "precio_unitario": 0.00,',
+    '      "total_linea": 0.00,',
     '      "incluye_iva": false,',
+    '      "sin_precio_unitario": false,',
     '      "confianza": "ALTA | MEDIA | BAJA"',
     '    }',
     '  ],',
@@ -9528,18 +9536,39 @@ function handlePreciosExtraerDesdeTexto_(params, user) {
   const provFinal = data.proveedor_detectado || proveedorHint || 'Proveedor';
   const fechaFinal = data.fecha_detectada || hoy;
   const refFinal = data.ref_detectada || refHint;
+  const totalDocumento = Number(data.total_documento || 0);
+  const rawLineas = Array.isArray(data.lineas) ? data.lineas : [];
 
-  const lineasOut = (data.lineas || []).map(function (l) {
+  const lineasOut = rawLineas.map(function (l) {
     const inc = Boolean(l.incluye_iva);
-    const precio = Number(l.ultimo_precio || 0);
+    const cantRaw = Number(l.cantidad || l.cant_recibida || 0);
+    const cantidad = cantRaw > 0 ? cantRaw : 1;
+    const totalLinea = Number(l.total_linea || 0);
+    let precioUnit = Number(
+      l.precio_unitario !== undefined ? l.precio_unitario : (l.ultimo_precio !== undefined ? l.ultimo_precio : 0)
+    );
+    let sinPrecioUnitario = Boolean(l.sin_precio_unitario) || !(precioUnit > 0);
+
+    // Regla Santa Sofía / 1 solo ítem sin precio unitario pero con total_documento
+    if (rawLineas.length === 1 && sinPrecioUnitario && totalDocumento > 0 && cantidad > 0) {
+      precioUnit = Number((totalDocumento / cantidad).toFixed(4));
+      sinPrecioUnitario = false;
+    }
+
+    const codProv = String(l.codigo_prov !== undefined ? l.codigo_prov : (l.codigo_proveedor || '')).trim();
     return {
       sku: String(l.sku || '').trim().toUpperCase(),
       proveedor: provFinal,
-      codigo_proveedor: String(l.codigo_proveedor || '').trim(),
+      codigo_prov: codProv,
+      codigo_proveedor: codProv,
       descripcion: String(l.descripcion || '').trim(),
-      ultimo_precio: precio,
+      cantidad: cantidad,
+      precio_unitario: precioUnit,
+      ultimo_precio: precioUnit,
+      total_linea: totalLinea,
       incluye_iva: inc,
-      precio_neto_estimado: computePrecioNetoSinIva_(precio, inc),
+      sin_precio_unitario: sinPrecioUnitario,
+      precio_neto_estimado: computePrecioNetoSinIva_(precioUnit, inc),
       fecha: fechaFinal,
       ref: refFinal,
       confianza: l.confianza || 'MEDIA',
@@ -9551,6 +9580,7 @@ function handlePreciosExtraerDesdeTexto_(params, user) {
     proveedor_detectado: provFinal,
     fecha_detectada: fechaFinal,
     ref_detectada: refFinal,
+    total_documento: totalDocumento,
     lineas: lineasOut,
     observaciones: data.observaciones || [],
   };

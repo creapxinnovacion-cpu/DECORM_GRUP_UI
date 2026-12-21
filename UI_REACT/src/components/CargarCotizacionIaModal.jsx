@@ -339,6 +339,9 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
   const [showTextoAccordion, setShowTextoAccordion] = useState(false);
 
   const [lineas, setLineas] = useState([]);
+  const [totalDocumento, setTotalDocumento] = useState(0);
+  const [preciosRefRows, setPreciosRefRows] = useState([]);
+  const [metalesRefRows, setMetalesRefRows] = useState([]);
   const [observacionesIa, setObservacionesIa] = useState([]);
   const [saving, setSaving] = useState(false);
   const [resultadoGuardado, setResultadoGuardado] = useState(null);
@@ -370,12 +373,92 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
     setTextoExtraido('');
     setShowTextoAccordion(false);
     setLineas([]);
+    setTotalDocumento(0);
     setObservacionesIa([]);
     setSaving(false);
     setResultadoGuardado(null);
     setNuevoSkuModal(null);
     setNewSkuError('');
+
+    // Cargar precios actuales de Precios_Proveedor y Metales_Precios_Ref para candado de variación extrema (>= 40%)
+    Promise.all([
+      api.getPreciosProveedor().catch(() => ({ rows: [] })),
+      api.metalesPrecios?.list ? api.metalesPrecios.list().catch(() => ({ rows: [] })) : Promise.resolve({ rows: [] }),
+    ]).then(([preRes, metRes]) => {
+      setPreciosRefRows(preRes?.rows || []);
+      setMetalesRefRows(metRes?.rows || []);
+    });
   }, [isOpen, presetProveedor]);
+
+  const getPrecioActualNeto = (sku, provName) => {
+    const skuUp = String(sku || '').trim().toUpperCase();
+    if (!skuUp || skuUp === 'SIN_MATCH') return 0;
+    const provKey = normalizeProviderKey(provName);
+
+    // 1. Mismo SKU + mismo proveedor en Precios_Proveedor
+    const exact = preciosRefRows.find(
+      (r) => String(r.sku || '').trim().toUpperCase() === skuUp && normalizeProviderKey(r.proveedor) === provKey
+    );
+    if (exact) {
+      const n = Number(exact.precio_neto || calcNeto(exact.ultimo_precio, exact.incluye_iva === true || String(exact.incluye_iva || '').toUpperCase() === 'SI'));
+      if (n > 0) return n;
+    }
+
+    // 2. Metales_Precios_Ref (Didelco / Lemus / mejor_precio)
+    const met = metalesRefRows.find((m) => String(m.sku || '').trim().toUpperCase() === skuUp);
+    if (met) {
+      if (provKey.includes('didelco') && Number(met.didelco_sin_iva) > 0) return Number(met.didelco_sin_iva);
+      if (provKey.includes('lemus') && Number(met.lemus_sin_iva) > 0) return Number(met.lemus_sin_iva);
+      if (Number(met.mejor_precio) > 0) return Number(met.mejor_precio);
+    }
+
+    // 3. Cualquier proveedor en Precios_Proveedor
+    const anyProv = preciosRefRows.find((r) => String(r.sku || '').trim().toUpperCase() === skuUp);
+    if (anyProv) {
+      const n = Number(anyProv.precio_neto || calcNeto(anyProv.ultimo_precio, anyProv.incluye_iva === true || String(anyProv.incluye_iva || '').toUpperCase() === 'SI'));
+      if (n > 0) return n;
+    }
+
+    // 4. Respaldo en catálogo (precio_ref_neto / costo_valoracion / pmp)
+    const cat = catalogo.find((c) => String(c.sku || '').trim().toUpperCase() === skuUp);
+    if (cat) {
+      const n = Number(cat.precio_ref_neto || cat.costo_valoracion || cat.pmp || 0);
+      if (n > 0) return n;
+    }
+    return 0;
+  };
+
+  const evaluateLineaGuards = (ln, totalDocVal = totalDocumento, provName = proveedor) => {
+    const precio = Number(ln.ultimo_precio || 0);
+    const cant = Number(ln.cantidad || 1);
+    const totalLinea = Number(ln.total_linea || 0);
+    const neto = calcNeto(precio, ln.incluye_iva);
+    const sinPrecioUnitario = Boolean(ln.sin_precio_unitario) || !(precio > 0);
+
+    const isPosibleTotalLinea = cant > 1 && totalLinea > 0 && precio > 0 && Math.abs(precio - totalLinea) < 0.05;
+    const isPosibleTotalDoc = cant > 1 && Number(totalDocVal) > 0 && precio > 0 && Math.abs(precio - Number(totalDocVal)) < 0.05;
+    const isPosibleTotal = isPosibleTotalLinea || isPosibleTotalDoc;
+    const baseTotalParaDividir = isPosibleTotalLinea ? totalLinea : (isPosibleTotalDoc ? Number(totalDocVal) : 0);
+
+    const precioActualNeto = getPrecioActualNeto(ln.sku, provName);
+    const variacionPct =
+      precioActualNeto > 0 && neto > 0
+        ? Number((((neto - precioActualNeto) / precioActualNeto) * 100).toFixed(1))
+        : null;
+    const isAnomaliaExtrema = variacionPct !== null && Math.abs(variacionPct) >= 40;
+    const requiereConfirmarAtipico = isAnomaliaExtrema && !ln.anomaliaConfirmada;
+
+    return {
+      neto,
+      precioActualNeto,
+      variacionPct,
+      isAnomaliaExtrema,
+      requiereConfirmarAtipico,
+      sinPrecioUnitario,
+      isPosibleTotal,
+      baseTotalParaDividir,
+    };
+  };
 
   const handleToggleProveedorIva = () => {
     const nextIva = !ivaProveedorDefault;
@@ -384,23 +467,37 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
     setLineas((prev) => prev.map((l) => ({ ...l, incluye_iva: nextIva })));
   };
 
-  const mapLineasFromIa = (rawLineas, resolvedIva) =>
+  const mapLineasFromIa = (rawLineas, resolvedIva, totalDocVal = 0, provName = proveedor) =>
     (rawLineas || []).map((l, idx) => {
       const skuClean = String(l.sku || 'SIN_MATCH').trim().toUpperCase() || 'SIN_MATCH';
       const isMatch = skuClean !== 'SIN_MATCH';
-      const precioNum = Number(l.ultimo_precio || 0);
+      const precioNum = Number(
+        l.precio_unitario !== undefined ? l.precio_unitario : (l.ultimo_precio !== undefined ? l.ultimo_precio : 0)
+      );
       const cantNum = Number(l.cantidad || l.cant_recibida || 0);
-      return {
+      const cantidad = cantNum > 0 ? cantNum : 1;
+      const totalLinea = Number(l.total_linea || 0);
+      const sinPrecioUnit = Boolean(l.sin_precio_unitario) || !(precioNum > 0);
+      const codProv = String(l.codigo_prov !== undefined ? l.codigo_prov : (l.codigo_proveedor || '')).trim();
+
+      const draft = {
         _id: `ln-${Date.now()}-${idx}`,
-        incluir: isMatch && precioNum > 0,
+        incluir: false,
         sku: skuClean,
-        codigo_proveedor: String(l.codigo_proveedor || '').trim(),
+        codigo_proveedor: codProv,
         descripcion: String(l.descripcion || '').trim(),
-        cantidad: cantNum > 0 ? cantNum : 1,
+        cantidad,
         ultimo_precio: precioNum,
+        total_linea: totalLinea,
+        sin_precio_unitario: sinPrecioUnit,
+        anomaliaConfirmada: false,
         incluye_iva: Boolean(resolvedIva),
         confianza: String(l.confianza || 'MEDIA').toUpperCase(),
       };
+
+      const g = evaluateLineaGuards(draft, totalDocVal, provName);
+      draft.incluir = isMatch && !g.sinPrecioUnitario && !g.isPosibleTotal && !g.isAnomaliaExtrema;
+      return draft;
     });
 
   const ejecutarExtraccionIa = async (texto, nombreRef) => {
@@ -432,7 +529,10 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
     const learnedIva = getLearnedIvaForProvider(provFinal, ivaProveedorDefault);
     setIvaProveedorDefault(learnedIva);
 
-    const mapped = mapLineasFromIa(res?.lineas || [], learnedIva);
+    const totalDocNum = Number(res?.total_documento || 0);
+    setTotalDocumento(totalDocNum);
+
+    const mapped = mapLineasFromIa(res?.lineas || [], learnedIva, totalDocNum, provFinal);
     setLineas(mapped);
     setObservacionesIa(Array.isArray(res?.observaciones) ? res.observaciones : []);
 
@@ -514,8 +614,14 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
       prev.map((l) => {
         if (l._id !== id) return l;
         const next = { ...l, ...patch };
+        if (patch.ultimo_precio !== undefined) {
+          if (Number(patch.ultimo_precio) > 0) next.sin_precio_unitario = false;
+          // Si cambia el precio manualmente, resetear confirmación de anomalía para re-evaluar
+          if (patch.anomaliaConfirmada === undefined) next.anomaliaConfirmada = false;
+        }
         if (patch.sku && patch.sku !== 'SIN_MATCH' && l.sku === 'SIN_MATCH' && Number(next.ultimo_precio) > 0) {
-          next.incluir = true;
+          const g = evaluateLineaGuards(next);
+          if (!g.isAnomaliaExtrema && !g.isPosibleTotal) next.incluir = true;
         }
         return next;
       })
@@ -537,6 +643,9 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
         descripcion: '',
         cantidad: 1,
         ultimo_precio: 0,
+        total_linea: 0,
+        sin_precio_unitario: true,
+        anomaliaConfirmada: false,
         incluye_iva: Boolean(ivaProveedorDefault),
         confianza: 'MEDIA',
       },
@@ -640,21 +749,25 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
         const badSku = !l.sku || l.sku === 'SIN_MATCH';
         const badQty = isCompraMode && !(Number(l.cantidad) > 0);
         const badPrice = !(Number(l.ultimo_precio) > 0);
-        return badSku || badQty || badPrice;
+        const g = evaluateLineaGuards(l);
+        return badSku || badQty || badPrice || g.requiereConfirmarAtipico;
       }).length,
-    [lineasMarcadas, isCompraMode]
+    [lineasMarcadas, isCompraMode, totalDocumento, proveedor, preciosRefRows, metalesRefRows, catalogo]
   );
 
   const lineasSeleccionadas = useMemo(
     () =>
-      lineasMarcadas.filter(
-        (l) =>
+      lineasMarcadas.filter((l) => {
+        const g = evaluateLineaGuards(l);
+        return (
           l.sku &&
           l.sku !== 'SIN_MATCH' &&
           Number(l.ultimo_precio) > 0 &&
-          (!isCompraMode || Number(l.cantidad) > 0)
-      ),
-    [lineasMarcadas, isCompraMode]
+          (!isCompraMode || Number(l.cantidad) > 0) &&
+          !g.requiereConfirmarAtipico
+        );
+      }),
+    [lineasMarcadas, isCompraMode, totalDocumento, proveedor, preciosRefRows, metalesRefRows, catalogo]
   );
 
   const sinMatchCount = useMemo(
@@ -1247,24 +1360,31 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                 <tbody className="divide-y divide-slate-800/80">
                   {lineas.map((ln) => {
                     const isMissing = !ln.sku || ln.sku === 'SIN_MATCH';
-                    const neto = calcNeto(ln.ultimo_precio, ln.incluye_iva);
-                    const missingPrice = !(Number(ln.ultimo_precio) > 0);
+                    const g = evaluateLineaGuards(ln);
+                    const neto = g.neto;
+                    const missingPrice = g.sinPrecioUnitario;
                     const badQty = isCompraMode && !(Number(ln.cantidad) > 0);
+                    const rowBg = g.isAnomaliaExtrema
+                      ? 'bg-rose-500/15 hover:bg-rose-500/20'
+                      : isMissing || badQty || g.isPosibleTotal || missingPrice
+                      ? 'bg-amber-500/10 hover:bg-amber-500/15'
+                      : 'bg-slate-900/50 hover:bg-slate-800/40';
                     return (
-                      <tr
-                        key={ln._id}
-                        className={
-                          isMissing || badQty
-                            ? 'bg-amber-500/10 hover:bg-amber-500/15'
-                            : 'bg-slate-900/50 hover:bg-slate-800/40'
-                        }
-                      >
+                      <tr key={ln._id} className={rowBg}>
                         <td className="p-2 text-center">
                           <input
                             type="checkbox"
                             checked={ln.incluir}
+                            disabled={missingPrice || g.requiereConfirmarAtipico}
                             onChange={(e) => updateLinea(ln._id, { incluir: e.target.checked })}
-                            className="w-4 h-4 accent-amber-500 cursor-pointer"
+                            className="w-4 h-4 accent-amber-500 cursor-pointer disabled:opacity-40"
+                            title={
+                              g.requiereConfirmarAtipico
+                                ? 'Activa "Confirmar precio atípico" para incluir esta fila'
+                                : missingPrice
+                                ? 'Ingresa un precio unitario > 0'
+                                : 'Incluir fila'
+                            }
                           />
                         </td>
                         <td className="p-2">
@@ -1301,13 +1421,58 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-200"
                           />
                         </td>
-                        <td className="p-2">
+                        <td className="p-2 space-y-1">
                           <input
                             type="text"
                             value={ln.descripcion}
                             onChange={(e) => updateLinea(ln._id, { descripcion: e.target.value })}
                             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200"
                           />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {g.sinPrecioUnitario && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
+                                Sin P.Unitario — manual
+                              </span>
+                            )}
+                            {g.isPosibleTotal && (
+                              <>
+                                <span className="px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[10px] font-bold">
+                                  POSIBLE_TOTAL_EN_PRECIO
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const dividido = Number((g.baseTotalParaDividir / Number(ln.cantidad || 1)).toFixed(2));
+                                    updateLinea(ln._id, { ultimo_precio: dividido, sin_precio_unitario: false });
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black cursor-pointer"
+                                >
+                                  Dividir ÷ {ln.cantidad} → ${(g.baseTotalParaDividir / Number(ln.cantidad || 1)).toFixed(2)}
+                                </button>
+                              </>
+                            )}
+                            {g.isAnomaliaExtrema && (
+                              <>
+                                <span className="px-1.5 py-0.5 rounded bg-rose-600/30 border border-rose-400/60 text-rose-100 text-[10px] font-black">
+                                  Anomalía {g.variacionPct > 0 ? `+${g.variacionPct}%` : `${g.variacionPct}%`} (Ref ${g.precioActualNeto.toFixed(2)})
+                                </span>
+                                <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950/90 border border-rose-400/50 text-[10px] font-bold text-rose-200 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(ln.anomaliaConfirmada)}
+                                    onChange={(e) =>
+                                      updateLinea(ln._id, {
+                                        anomaliaConfirmada: e.target.checked,
+                                        incluir: e.target.checked ? true : false,
+                                      })
+                                    }
+                                    className="w-3 h-3 accent-rose-500"
+                                  />
+                                  <span>Confirmar precio atípico</span>
+                                </label>
+                              </>
+                            )}
+                          </div>
                         </td>
                         {isCompraMode && (
                           <td className="p-2">
@@ -1383,25 +1548,24 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
             <div className="md:hidden space-y-2.5">
               {lineas.map((ln) => {
                 const isMissing = !ln.sku || ln.sku === 'SIN_MATCH';
-                const neto = calcNeto(ln.ultimo_precio, ln.incluye_iva);
-                const missingPrice = !(Number(ln.ultimo_precio) > 0);
+                const g = evaluateLineaGuards(ln);
+                const neto = g.neto;
+                const missingPrice = g.sinPrecioUnitario;
+                const cardCls = g.isAnomaliaExtrema
+                  ? 'bg-rose-500/15 border-rose-500/55'
+                  : isMissing || g.isPosibleTotal || missingPrice
+                  ? 'bg-amber-500/10 border-amber-500/45'
+                  : 'bg-slate-950/70 border-slate-800';
                 return (
-                  <div
-                    key={ln._id}
-                    className={`rounded-xl border p-3 space-y-2.5 ${
-                      isMissing
-                        ? 'bg-amber-500/10 border-amber-500/45'
-                        : 'bg-slate-950/70 border-slate-800'
-                    }`}
-                  >
+                  <div key={ln._id} className={`rounded-xl border p-3 space-y-2.5 ${cardCls}`}>
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-2 text-xs font-bold text-slate-200">
                         <input
                           type="checkbox"
                           checked={ln.incluir}
-                          disabled={isMissing || missingPrice}
+                          disabled={isMissing || missingPrice || g.requiereConfirmarAtipico}
                           onChange={(e) => updateLinea(ln._id, { incluir: e.target.checked })}
-                          className="w-4 h-4 accent-amber-500"
+                          className="w-4 h-4 accent-amber-500 disabled:opacity-40"
                         />
                         <span>Incluir</span>
                       </label>
@@ -1422,6 +1586,55 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                         </button>
                       </div>
                     </div>
+
+                    {/* Alertas anti-error móvil */}
+                    {(g.sinPrecioUnitario || g.isPosibleTotal || g.isAnomaliaExtrema) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {g.sinPrecioUnitario && (
+                          <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[10px] font-bold">
+                            Sin P.Unitario — manual
+                          </span>
+                        )}
+                        {g.isPosibleTotal && (
+                          <>
+                            <span className="px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200 text-[10px] font-bold">
+                              POSIBLE_TOTAL_EN_PRECIO
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const dividido = Number((g.baseTotalParaDividir / Number(ln.cantidad || 1)).toFixed(2));
+                                updateLinea(ln._id, { ultimo_precio: dividido, sin_precio_unitario: false });
+                              }}
+                              className="px-2.5 py-1 rounded bg-amber-500 text-slate-950 text-[11px] font-black"
+                            >
+                              Dividir ÷ {ln.cantidad} → ${(g.baseTotalParaDividir / Number(ln.cantidad || 1)).toFixed(2)}
+                            </button>
+                          </>
+                        )}
+                        {g.isAnomaliaExtrema && (
+                          <>
+                            <span className="px-2 py-0.5 rounded bg-rose-600/30 border border-rose-400/60 text-rose-100 text-[10px] font-black">
+                              Anomalía {g.variacionPct > 0 ? `+${g.variacionPct}%` : `${g.variacionPct}%`} (Ref ${g.precioActualNeto.toFixed(2)})
+                            </span>
+                            <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-slate-950/90 border border-rose-400/50 text-[11px] font-bold text-rose-200">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(ln.anomaliaConfirmada)}
+                                onChange={(e) =>
+                                  updateLinea(ln._id, {
+                                    anomaliaConfirmada: e.target.checked,
+                                    incluir: e.target.checked ? true : false,
+                                  })
+                                }
+                                className="w-3.5 h-3.5 accent-rose-500"
+                              />
+                              <span>Confirmar precio atípico</span>
+                            </label>
+                          </>
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-2">
                       <div>
