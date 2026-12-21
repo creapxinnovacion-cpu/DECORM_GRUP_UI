@@ -17,19 +17,165 @@ import {
   X,
   Plus,
   Trash2,
+  PackagePlus,
 } from 'lucide-react';
 import { Modal } from './Modal';
 import { useCatalogo, invalidateCatalogoCache } from '../hooks/useCatalogo';
-import { preciosBatchApi } from '../services/api';
+import { api, preciosBatchApi } from '../services/api';
 import { extractPdfTextFromFile } from '../utils/pdfTextExtractor';
-import { TASA_IVA_DEFAULT } from '../config/constants';
 
-const IVA_FACTOR = 1 + (Number(TASA_IVA_DEFAULT) || 0.13);
+const IVA_RATE = 0.13;
+const IVA_FACTOR = 1 + IVA_RATE;
+const IVA_STORAGE_KEY = 'dicorms_iva_por_proveedor';
+
+const DEFAULT_IVA_BY_PROVIDER = {
+  freund: false,
+  didelco: false,
+  lemus: true,
+  'santa sofia': true,
+  'santa sofía': true,
+  'ferreteria santa sofia': true,
+  'ferretería santa sofía': true,
+};
+
+const FAMILIAS_CATALOGO = [
+  { prefijo: 'MET', label: 'MET — Metales / Perfiles / Láminas', categoria: 'Metal y estructura', unidad: 'barra 6 m' },
+  { prefijo: 'HER', label: 'HER — Herrajes / Cerraduras / Bisagras', categoria: 'Herrajes y cerrajería', unidad: 'unidad' },
+  { prefijo: 'VID', label: 'VID — Vidrios y Cristalería', categoria: 'Vidrio', unidad: 'm²' },
+  { prefijo: 'ABR', label: 'ABR — Abrasivos / Discos / Lijas', categoria: 'Consumibles taller', unidad: 'unidad' },
+  { prefijo: 'CON', label: 'CON — Consumibles / Soldadura', categoria: 'Consumibles taller', unidad: 'unidad' },
+  { prefijo: 'PIN', label: 'PIN — Pintura / Anticorrosivo / Thinner', categoria: 'Pintura y acabado', unidad: 'galón' },
+  { prefijo: 'SEL', label: 'SEL — Selladores / Silicones / Masillas', categoria: 'Selladores y adhesivos', unidad: 'unidad' },
+  { prefijo: 'EQU', label: 'EQU — Equipos y Herramientas', categoria: 'Equipos', unidad: 'unidad' },
+];
+
+const UNIDADES_COMUNES = ['barra 6 m', 'lámina', 'unidad', 'juego', 'galón', 'litro', 'metro', 'libra', 'caja', 'paquete', 'm²'];
+
+function normalizeProviderKey(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function readLearnedIvaMap() {
+  try {
+    const raw = localStorage.getItem(IVA_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getLearnedIvaForProvider(providerName, fallback = false) {
+  const key = normalizeProviderKey(providerName);
+  const stored = readLearnedIvaMap();
+  if (key && typeof stored[key] === 'boolean') return stored[key];
+  if (key && typeof DEFAULT_IVA_BY_PROVIDER[key] === 'boolean') return DEFAULT_IVA_BY_PROVIDER[key];
+  if (key.includes('lemus') || key.includes('santa sofia')) return true;
+  if (key.includes('freund') || key.includes('didelco')) return false;
+  return typeof fallback === 'boolean' ? fallback : false;
+}
+
+function saveLearnedIvaForProvider(providerName, incluyeIva) {
+  const key = normalizeProviderKey(providerName);
+  if (!key) return;
+  try {
+    const map = readLearnedIvaMap();
+    map[key] = Boolean(incluyeIva);
+    localStorage.setItem(IVA_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function calcNeto(precio, incluyeIva) {
   const num = Number(precio || 0);
   if (!(num > 0)) return 0;
   return incluyeIva ? num / IVA_FACTOR : num;
+}
+
+/**
+ * Preprocesamiento de imagen en canvas offscreen para mejorar OCR de tablas (ej. Didelco_1.jpeg):
+ * - Escala a 2.5x (mínimo 1600px de ancho, tope seguro 4000px).
+ * - Escala de grises + aumento de contraste (~1.6x).
+ */
+async function preprocessImageForOcr(file) {
+  const imgUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('No se pudo cargar la imagen para OCR.'));
+      el.src = imgUrl;
+    });
+
+    const srcW = img.naturalWidth || img.width || 800;
+    const srcH = img.naturalHeight || img.height || 600;
+    const desiredScale = Math.max(2.5, 1600 / srcW);
+    const clampedScale = Math.min(desiredScale, 4000 / Math.max(srcW, srcH));
+    const targetW = Math.max(1, Math.round(srcW * clampedScale));
+    const targetH = Math.max(1, Math.round(srcH * clampedScale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const imageData = ctx.getImageData(0, 0, targetW, targetH);
+    const data = imageData.data;
+    const contrast = 1.6;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const enhanced = Math.max(0, Math.min(255, Math.round((gray - 128) * contrast + 128)));
+      data[i] = enhanced;
+      data[i + 1] = enhanced;
+      data[i + 2] = enhanced;
+    }
+    ctx.putImageData(imageData, 0, 0);
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return blob || canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(imgUrl);
+  }
+}
+
+async function runBrowserOcr(imageSource, onProgress) {
+  const TesseractModule = await import('tesseract.js');
+  const Tesseract = TesseractModule.default || TesseractModule;
+
+  const executeWithLang = async (lang) => {
+    const worker = await Tesseract.createWorker(lang, 1, {
+      logger: (m) => {
+        if (m && typeof m.progress === 'number' && onProgress) {
+          onProgress(Math.max(5, Math.min(99, Math.round(m.progress * 100))), m.status || '');
+        }
+      },
+    });
+    try {
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      const { data } = await worker.recognize(imageSource);
+      return String(data?.text || '').trim();
+    } finally {
+      await worker.terminate();
+    }
+  };
+
+  try {
+    return await executeWithLang('spa+eng');
+  } catch {
+    return await executeWithLang('spa');
+  }
 }
 
 function SkuSearchSelect({ value, catalogo, onChange, isMissing }) {
@@ -65,7 +211,7 @@ function SkuSearchSelect({ value, catalogo, onChange, isMissing }) {
   );
 
   return (
-    <div ref={boxRef} className="relative min-w-[165px]">
+    <div ref={boxRef} className="relative min-w-[150px] flex-1">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -141,13 +287,28 @@ function SkuSearchSelect({ value, catalogo, onChange, isMissing }) {
   );
 }
 
+function guessFamiliaFromDesc(desc) {
+  const d = String(desc || '').toLowerCase();
+  if (/tubo|lamina|lámina|platina|angulo|ángulo|varilla|hierro|chapa|perfil/.test(d)) return 'MET';
+  if (/cerradura|haladera|bisagra|manillon|manillón|pasador|chapa/.test(d)) return 'HER';
+  if (/vidrio|cristal|espejo|nevado|bronce/.test(d)) return 'VID';
+  if (/disco|lija|abrasivo|corte|desbaste/.test(d)) return 'ABR';
+  if (/pintura|thinner|anticorrosivo|esmalte|base|laca|primer/.test(d)) return 'PIN';
+  if (/silicon|silicón|sellador|masilla|pegamento|sikaflex/.test(d)) return 'SEL';
+  if (/taladro|pulidora|soldadora|equipo|herramienta/.test(d)) return 'EQU';
+  return 'CON';
+}
+
 export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSaved }) {
-  const { catalogo, loading: loadingCatalogo } = useCatalogo();
+  const { catalogo, loading: loadingCatalogo, refresh: refreshCatalogo } = useCatalogo();
 
   const fileInputRef = useRef(null);
   const cameraInputRef = useRef(null);
 
   const [proveedor, setProveedor] = useState(presetProveedor?.nombre || 'Freund');
+  const [ivaProveedorDefault, setIvaProveedorDefault] = useState(() =>
+    getLearnedIvaForProvider(presetProveedor?.nombre || 'Freund', presetProveedor?.incluyeIvaDefault)
+  );
   const [fecha, setFecha] = useState(() => new Date().toISOString().split('T')[0]);
   const [refDoc, setRefDoc] = useState('');
   const [fileName, setFileName] = useState('');
@@ -165,10 +326,18 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
   const [saving, setSaving] = useState(false);
   const [resultadoGuardado, setResultadoGuardado] = useState(null);
 
-  // Reiniciar estado al abrir con un proveedor preseleccionado
+  // Mini-modal "+ Catálogo" para filas SIN_MATCH
+  const [nuevoSkuModal, setNuevoSkuModal] = useState(null); // { lineId, prefijo, sku, descripcion, categoria, unidad, proveedor_pref, sku_anterior }
+  const [loadingNextSku, setLoadingNextSku] = useState(false);
+  const [savingNewSku, setSavingNewSku] = useState(false);
+  const [newSkuError, setNewSkuError] = useState('');
+
   useEffect(() => {
     if (!isOpen) return;
-    setProveedor(presetProveedor?.nombre || 'Freund');
+    const provInit = presetProveedor?.nombre || 'Freund';
+    const ivaInit = getLearnedIvaForProvider(provInit, presetProveedor?.incluyeIvaDefault);
+    setProveedor(provInit);
+    setIvaProveedorDefault(ivaInit);
     setFecha(new Date().toISOString().split('T')[0]);
     setRefDoc('');
     setFileName('');
@@ -181,14 +350,22 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
     setObservacionesIa([]);
     setSaving(false);
     setResultadoGuardado(null);
+    setNuevoSkuModal(null);
+    setNewSkuError('');
   }, [isOpen, presetProveedor]);
 
-  const mapLineasFromIa = (rawLineas, defaultIva) =>
+  const handleToggleProveedorIva = () => {
+    const nextIva = !ivaProveedorDefault;
+    setIvaProveedorDefault(nextIva);
+    saveLearnedIvaForProvider(proveedor, nextIva);
+    setLineas((prev) => prev.map((l) => ({ ...l, incluye_iva: nextIva })));
+  };
+
+  const mapLineasFromIa = (rawLineas, resolvedIva) =>
     (rawLineas || []).map((l, idx) => {
       const skuClean = String(l.sku || 'SIN_MATCH').trim().toUpperCase() || 'SIN_MATCH';
       const isMatch = skuClean !== 'SIN_MATCH';
       const precioNum = Number(l.ultimo_precio || 0);
-      const incIva = defaultIva !== null && defaultIva !== undefined ? Boolean(defaultIva) : Boolean(l.incluye_iva);
       return {
         _id: `ln-${Date.now()}-${idx}`,
         incluir: isMatch && precioNum > 0,
@@ -196,7 +373,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
         codigo_proveedor: String(l.codigo_proveedor || '').trim(),
         descripcion: String(l.descripcion || '').trim(),
         ultimo_precio: precioNum,
-        incluye_iva: incIva,
+        incluye_iva: Boolean(resolvedIva),
         confianza: String(l.confianza || 'MEDIA').toUpperCase(),
       };
     });
@@ -218,14 +395,19 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
       ref: refFinal,
     });
 
+    let provFinal = provActual;
     if (res?.proveedor_detectado && !presetProveedor?.nombre) {
-      setProveedor(res.proveedor_detectado);
+      provFinal = res.proveedor_detectado;
+      setProveedor(provFinal);
     }
     if (res?.fecha_detectada) setFecha(res.fecha_detectada);
     if (res?.ref_detectada) setRefDoc(res.ref_detectada);
     else if (nombreRef) setRefDoc(nombreRef);
 
-    const mapped = mapLineasFromIa(res?.lineas || [], presetProveedor?.incluyeIvaDefault ?? null);
+    const learnedIva = getLearnedIvaForProvider(provFinal, ivaProveedorDefault);
+    setIvaProveedorDefault(learnedIva);
+
+    const mapped = mapLineasFromIa(res?.lineas || [], learnedIva);
     setLineas(mapped);
     setObservacionesIa(Array.isArray(res?.observaciones) ? res.observaciones : []);
 
@@ -266,24 +448,18 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
           return;
         }
       } else {
-        setStageText('Leyendo foto (OCR español)…');
+        setStageText('Mejorando contraste y resolución de foto…');
         setOcrProgress(5);
-        const TesseractModule = await import('tesseract.js');
-        const Tesseract = TesseractModule.default || TesseractModule;
-        const ocrRes = await Tesseract.recognize(file, 'spa', {
-          logger: (m) => {
-            if (m && typeof m.progress === 'number') {
-              const pct = Math.max(5, Math.min(99, Math.round(m.progress * 100)));
-              setOcrProgress(pct);
-              if (m.status === 'recognizing text') {
-                setStageText(`Leyendo foto… ${pct}%`);
-              } else {
-                setStageText(`Preparando OCR… ${pct}%`);
-              }
-            }
-          },
+        const processedBlob = await preprocessImageForOcr(file);
+        setStageText('Leyendo foto (OCR tabla)…');
+        texto = await runBrowserOcr(processedBlob, (pct, status) => {
+          setOcrProgress(pct);
+          if (status === 'recognizing text') {
+            setStageText(`Leyendo foto… ${pct}%`);
+          } else {
+            setStageText(`Preparando OCR… ${pct}%`);
+          }
         });
-        texto = String(ocrRes?.data?.text || '').trim();
         setTextoExtraido(texto);
         setOcrProgress(100);
       }
@@ -305,11 +481,14 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
   };
 
   const updateLinea = (id, patch) => {
+    if (typeof patch.incluye_iva === 'boolean') {
+      saveLearnedIvaForProvider(proveedor, patch.incluye_iva);
+      setIvaProveedorDefault(patch.incluye_iva);
+    }
     setLineas((prev) =>
       prev.map((l) => {
         if (l._id !== id) return l;
         const next = { ...l, ...patch };
-        // Si el usuario asignó un SKU válido a una fila que era SIN_MATCH, incluirla automáticamente
         if (patch.sku && patch.sku !== 'SIN_MATCH' && l.sku === 'SIN_MATCH' && Number(next.ultimo_precio) > 0) {
           next.incluir = true;
         }
@@ -323,7 +502,6 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
   };
 
   const addLineaVacia = () => {
-    const defIva = presetProveedor?.incluyeIvaDefault ?? false;
     setLineas((prev) => [
       ...prev,
       {
@@ -333,10 +511,99 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
         codigo_proveedor: '',
         descripcion: '',
         ultimo_precio: 0,
-        incluye_iva: Boolean(defIva),
+        incluye_iva: Boolean(ivaProveedorDefault),
         confianza: 'MEDIA',
       },
     ]);
+  };
+
+  // --- Mini-modal "+ Catálogo" para crear SKU desde fila SIN_MATCH ---
+  const fetchSuggestedSku = async (prefijo) => {
+    setLoadingNextSku(true);
+    try {
+      const res = await api.getNextSku(prefijo);
+      const next = res?.formatted || res?.nextSku || res?.sku || (typeof res === 'string' ? res : '');
+      if (next) return String(next).toUpperCase();
+    } catch {
+      // fallback local si no responde nextSku
+    } finally {
+      setLoadingNextSku(false);
+    }
+    const regex = new RegExp(`^${prefijo}-(\\d+)$`, 'i');
+    let maxNum = 0;
+    catalogo.forEach((c) => {
+      const m = String(c.sku || '').match(regex);
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
+    });
+    return `${prefijo}-${String(maxNum + 1).padStart(3, '0')}`;
+  };
+
+  const openNuevoSkuModal = async (ln) => {
+    setNewSkuError('');
+    const prefijo = guessFamiliaFromDesc(ln.descripcion);
+    const fam = FAMILIAS_CATALOGO.find((f) => f.prefijo === prefijo) || FAMILIAS_CATALOGO[0];
+    setNuevoSkuModal({
+      lineId: ln._id,
+      prefijo,
+      sku: '',
+      descripcion: ln.descripcion || '',
+      categoria: fam.categoria,
+      unidad: /lamina|lámina/i.test(ln.descripcion || '') ? 'lámina' : fam.unidad,
+      proveedor_pref: proveedor || presetProveedor?.nombre || '',
+      sku_anterior: ln.codigo_proveedor || '',
+    });
+    const suggested = await fetchSuggestedSku(prefijo);
+    setNuevoSkuModal((prev) => (prev && prev.lineId === ln._id ? { ...prev, sku: suggested } : prev));
+  };
+
+  const handleChangeFamiliaModal = async (prefijo) => {
+    const fam = FAMILIAS_CATALOGO.find((f) => f.prefijo === prefijo) || FAMILIAS_CATALOGO[0];
+    setNuevoSkuModal((prev) =>
+      prev ? { ...prev, prefijo, categoria: fam.categoria, unidad: fam.unidad } : prev
+    );
+    const suggested = await fetchSuggestedSku(prefijo);
+    setNuevoSkuModal((prev) => (prev && prev.prefijo === prefijo ? { ...prev, sku: suggested } : prev));
+  };
+
+  const handleCrearArticuloCatalogo = async (e) => {
+    e.preventDefault();
+    if (!nuevoSkuModal) return;
+    const skuClean = String(nuevoSkuModal.sku || '').trim().toUpperCase();
+    const descClean = String(nuevoSkuModal.descripcion || '').trim();
+    if (!skuClean || !descClean || !nuevoSkuModal.categoria || !nuevoSkuModal.unidad) {
+      setNewSkuError('SKU, descripción, categoría y unidad son obligatorios.');
+      return;
+    }
+
+    setSavingNewSku(true);
+    setNewSkuError('');
+    try {
+      await api.createArticulo({
+        sku: skuClean,
+        descripcion: descClean,
+        categoria: nuevoSkuModal.categoria,
+        unidad: nuevoSkuModal.unidad,
+        origen: 'Compra',
+        proveedor_pref: nuevoSkuModal.proveedor_pref || proveedor || '',
+        sku_anterior: nuevoSkuModal.sku_anterior || '',
+        stock_inicial: 0,
+        stock_minimo: 0,
+        activo: 'SI',
+        estado_ciclo: 'ACTIVO',
+      });
+      invalidateCatalogoCache();
+      await refreshCatalogo(true);
+
+      updateLinea(nuevoSkuModal.lineId, {
+        sku: skuClean,
+        descripcion: descClean,
+      });
+      setNuevoSkuModal(null);
+    } catch (err) {
+      setNewSkuError(err?.message || 'No se pudo crear el artículo en Catálogo.');
+    } finally {
+      setSavingNewSku(false);
+    }
   };
 
   const lineasSeleccionadas = useMemo(
@@ -346,6 +613,12 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
 
   const sinMatchCount = useMemo(
     () => lineas.filter((l) => !l.sku || l.sku === 'SIN_MATCH').length,
+    [lineas]
+  );
+
+  // Detectar si la cotización no traía columna de precio unitario (solo total general o precios en 0)
+  const sinPrecioUnitarioCount = useMemo(
+    () => lineas.filter((l) => !(Number(l.ultimo_precio) > 0)).length,
     [lineas]
   );
 
@@ -405,19 +678,23 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
       }
     >
       <div className="space-y-4">
-        {/* Cabecera editable del documento */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-3">
-          <div>
+        {/* Cabecera editable del documento + Regla aprendida de IVA */}
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-slate-950/60 border border-slate-800 rounded-xl p-3">
+          <div className="sm:col-span-3">
             <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Proveedor</label>
             <input
               type="text"
               value={proveedor}
-              onChange={(e) => setProveedor(e.target.value)}
+              onChange={(e) => {
+                const nextProv = e.target.value;
+                setProveedor(nextProv);
+                setIvaProveedorDefault(getLearnedIvaForProvider(nextProv, ivaProveedorDefault));
+              }}
               disabled={isBusy}
               className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
             />
           </div>
-          <div>
+          <div className="sm:col-span-3">
             <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Fecha Cotización</label>
             <input
               type="date"
@@ -427,16 +704,35 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
               className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
             />
           </div>
-          <div>
+          <div className="sm:col-span-3">
             <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Referencia / N° Cotización</label>
             <input
               type="text"
               value={refDoc}
               onChange={(e) => setRefDoc(e.target.value)}
-              placeholder="Ej. COT-Didelco-2026.pdf"
+              placeholder="Ej. Didelco_1.jpeg"
               disabled={isBusy}
               className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
             />
+          </div>
+          <div className="sm:col-span-3 flex flex-col justify-end">
+            <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">
+              Regla IVA ({proveedor || 'Proveedor'})
+            </label>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={handleToggleProveedorIva}
+              className={`w-full px-3 py-2 rounded-lg text-xs font-bold border transition cursor-pointer flex items-center justify-between ${
+                ivaProveedorDefault
+                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/45'
+                  : 'bg-slate-900 text-slate-200 border-slate-700 hover:border-amber-500/50'
+              }`}
+              title="Se guarda en localStorage para recordar la regla de IVA de este proveedor"
+            >
+              <span>{ivaProveedorDefault ? 'Con IVA (÷ 1.13)' : 'Sin IVA (Neto)'}</span>
+              <span className="text-[10px] opacity-75">Recordado</span>
+            </button>
           </div>
         </div>
 
@@ -489,11 +785,9 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
               {fileName ? `Archivo cargado: ${fileName}` : 'Arrastra aquí tu cotización en PDF o foto (JPG / PNG / WEBP)'}
             </p>
             <p className="text-[11px] text-slate-400">
-              {presetProveedor?.incluyeIvaDefault === true
-                ? 'IVA por defecto: Con IVA (Lemus) · Editable por fila'
-                : presetProveedor?.incluyeIvaDefault === false
-                ? 'IVA por defecto: Sin IVA · Editable por fila'
-                : 'IVA: Auto-detectado por IA · Editable por fila'}
+              {ivaProveedorDefault
+                ? `Regla activa para ${proveedor}: Con IVA incluido (Neto = Precio ÷ 1.13) · OCR HD 2.5x para fotos`
+                : `Regla activa para ${proveedor}: Sin IVA (Neto = Precio) · OCR HD 2.5x para fotos`}
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
@@ -589,6 +883,16 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
           <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-semibold flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* Aviso visual si la cotización no trae columna de precio unitario (solo total general) */}
+        {lineas.length > 0 && sinPrecioUnitarioCount > 0 && (
+          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/45 text-amber-200 text-xs font-semibold flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <span>
+              <strong>{sinPrecioUnitarioCount} fila(s) sin precio unitario detectado</strong> (posible cotización que solo muestra Total general). Ingresa el precio unitario manualmente en la columna <strong>Precio $</strong> antes de aprobar.
+            </span>
           </div>
         )}
 
@@ -694,7 +998,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                 </span>
                 {sinMatchCount > 0 && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                    ⚠ {sinMatchCount} SIN_MATCH (asignar SKU)
+                    ⚠ {sinMatchCount} SIN_MATCH (elige SKU o crea con + Catálogo)
                   </span>
                 )}
                 {loadingCatalogo && (
@@ -728,7 +1032,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                     <th className="p-2.5">Descripción</th>
                     <th className="p-2.5 w-24 text-right">Precio $</th>
                     <th className="p-2.5 w-28 text-center">IVA</th>
-                    <th className="p-2.5 w-24 text-right">Neto s/IVA</th>
+                    <th className="p-2.5 w-24 text-right">NETO S/IVA</th>
                     <th className="p-2.5 w-20 text-center">Conf.</th>
                     <th className="p-2.5 w-8"></th>
                   </tr>
@@ -737,6 +1041,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                   {lineas.map((ln) => {
                     const isMissing = !ln.sku || ln.sku === 'SIN_MATCH';
                     const neto = calcNeto(ln.ultimo_precio, ln.incluye_iva);
+                    const missingPrice = !(Number(ln.ultimo_precio) > 0);
                     return (
                       <tr
                         key={ln._id}
@@ -750,23 +1055,36 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                           <input
                             type="checkbox"
                             checked={ln.incluir}
-                            disabled={isMissing}
+                            disabled={isMissing || missingPrice}
                             onChange={(e) => updateLinea(ln._id, { incluir: e.target.checked })}
                             className="w-4 h-4 accent-amber-500 cursor-pointer disabled:opacity-40"
                           />
                         </td>
                         <td className="p-2">
-                          <SkuSearchSelect
-                            value={ln.sku}
-                            catalogo={catalogo}
-                            isMissing={isMissing}
-                            onChange={(sku, item) =>
-                              updateLinea(ln._id, {
-                                sku,
-                                descripcion: ln.descripcion || item?.descripcion || '',
-                              })
-                            }
-                          />
+                          <div className="flex items-center gap-1.5">
+                            <SkuSearchSelect
+                              value={ln.sku}
+                              catalogo={catalogo}
+                              isMissing={isMissing}
+                              onChange={(sku, item) =>
+                                updateLinea(ln._id, {
+                                  sku,
+                                  descripcion: ln.descripcion || item?.descripcion || '',
+                                })
+                              }
+                            />
+                            {isMissing && (
+                              <button
+                                type="button"
+                                onClick={() => openNuevoSkuModal(ln)}
+                                className="px-2 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/45 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition"
+                                title="Crear este material nuevo en Catálogo Maestro"
+                              >
+                                <PackagePlus className="w-3.5 h-3.5" />
+                                <span>+ Catálogo</span>
+                              </button>
+                            )}
+                          </div>
                         </td>
                         <td className="p-2">
                           <input
@@ -791,7 +1109,11 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                             min="0"
                             value={ln.ultimo_precio}
                             onChange={(e) => updateLinea(ln._id, { ultimo_precio: e.target.value })}
-                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-right text-amber-300 font-bold"
+                            className={`w-full bg-slate-950 border rounded-lg px-2 py-1 text-xs font-mono text-right font-bold ${
+                              missingPrice
+                                ? 'border-amber-400 text-amber-300'
+                                : 'border-slate-700 text-amber-300'
+                            }`}
                           />
                         </td>
                         <td className="p-2 text-center">
@@ -841,6 +1163,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
               {lineas.map((ln) => {
                 const isMissing = !ln.sku || ln.sku === 'SIN_MATCH';
                 const neto = calcNeto(ln.ultimo_precio, ln.incluye_iva);
+                const missingPrice = !(Number(ln.ultimo_precio) > 0);
                 return (
                   <div
                     key={ln._id}
@@ -855,7 +1178,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                         <input
                           type="checkbox"
                           checked={ln.incluir}
-                          disabled={isMissing}
+                          disabled={isMissing || missingPrice}
                           onChange={(e) => updateLinea(ln._id, { incluir: e.target.checked })}
                           className="w-4 h-4 accent-amber-500"
                         />
@@ -882,17 +1205,29 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                     <div className="grid grid-cols-1 gap-2">
                       <div>
                         <span className="text-[10px] text-slate-400 uppercase font-bold block mb-0.5">SKU Interno</span>
-                        <SkuSearchSelect
-                          value={ln.sku}
-                          catalogo={catalogo}
-                          isMissing={isMissing}
-                          onChange={(sku, item) =>
-                            updateLinea(ln._id, {
-                              sku,
-                              descripcion: ln.descripcion || item?.descripcion || '',
-                            })
-                          }
-                        />
+                        <div className="flex items-center gap-1.5">
+                          <SkuSearchSelect
+                            value={ln.sku}
+                            catalogo={catalogo}
+                            isMissing={isMissing}
+                            onChange={(sku, item) =>
+                              updateLinea(ln._id, {
+                                sku,
+                                descripcion: ln.descripcion || item?.descripcion || '',
+                              })
+                            }
+                          />
+                          {isMissing && (
+                            <button
+                              type="button"
+                              onClick={() => openNuevoSkuModal(ln)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/45 text-[11px] font-bold flex items-center gap-1 shrink-0"
+                            >
+                              <PackagePlus className="w-3.5 h-3.5" />
+                              <span>+ Catálogo</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <input
@@ -922,7 +1257,9 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                             inputMode="decimal"
                             value={ln.ultimo_precio}
                             onChange={(e) => updateLinea(ln._id, { ultimo_precio: e.target.value })}
-                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-amber-300 font-bold"
+                            className={`w-full bg-slate-900 border rounded-lg px-2.5 py-1.5 text-xs font-mono text-amber-300 font-bold ${
+                              missingPrice ? 'border-amber-400' : 'border-slate-700'
+                            }`}
                           />
                         </div>
                       </div>
@@ -940,7 +1277,7 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
                           {ln.incluye_iva ? 'Incluye IVA' : 'Sin IVA'}
                         </button>
                         <div className="text-xs">
-                          <span className="text-slate-400 mr-1">Neto s/IVA:</span>
+                          <span className="text-slate-400 mr-1">NETO S/IVA:</span>
                           <span className="font-mono font-black text-emerald-400">${neto.toFixed(2)}</span>
                         </div>
                       </div>
@@ -984,6 +1321,157 @@ export function CargarCotizacionIaModal({ isOpen, onClose, presetProveedor, onSa
           </div>
         </div>
       </div>
+
+      {/* Mini-Modal: Crear Artículo Nuevo en Catálogo Maestro (+ Catálogo) */}
+      {nuevoSkuModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-3 bg-black/75 backdrop-blur-xs"
+          onClick={() => !savingNewSku && setNuevoSkuModal(null)}
+        >
+          <form
+            onSubmit={handleCrearArticuloCatalogo}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-slate-900 border border-emerald-500/40 rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950/80 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-black text-emerald-300">
+                <PackagePlus className="w-4 h-4" />
+                <span>Alta Rápida en Catálogo Maestro</span>
+              </div>
+              <button
+                type="button"
+                disabled={savingNewSku}
+                onClick={() => setNuevoSkuModal(null)}
+                className="p-1 text-slate-400 hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-xs">
+              {newSkuError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 font-semibold">
+                  {newSkuError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Familia / Prefijo</label>
+                  <select
+                    value={nuevoSkuModal.prefijo}
+                    onChange={(e) => handleChangeFamiliaModal(e.target.value)}
+                    disabled={savingNewSku}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100"
+                  >
+                    {FAMILIAS_CATALOGO.map((f) => (
+                      <option key={f.prefijo} value={f.prefijo}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">
+                    SKU Sugerido {loadingNextSku && '(calculando…)'}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={nuevoSkuModal.sku}
+                    onChange={(e) => setNuevoSkuModal((prev) => ({ ...prev, sku: e.target.value.toUpperCase() }))}
+                    placeholder="Ej. MET-012"
+                    className="w-full bg-slate-950 border border-emerald-500/50 rounded-lg px-2.5 py-2 text-xs font-mono font-bold text-emerald-300"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Descripción *</label>
+                <input
+                  type="text"
+                  required
+                  value={nuevoSkuModal.descripcion}
+                  onChange={(e) => setNuevoSkuModal((prev) => ({ ...prev, descripcion: e.target.value }))}
+                  placeholder="Ej. LAMINA 2X1"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Categoría *</label>
+                  <input
+                    type="text"
+                    required
+                    value={nuevoSkuModal.categoria}
+                    onChange={(e) => setNuevoSkuModal((prev) => ({ ...prev, categoria: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Unidad *</label>
+                  <input
+                    type="text"
+                    list="dicorms-unidades-list"
+                    required
+                    value={nuevoSkuModal.unidad}
+                    onChange={(e) => setNuevoSkuModal((prev) => ({ ...prev, unidad: e.target.value }))}
+                    placeholder="barra 6 m, lámina, unidad..."
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100"
+                  />
+                  <datalist id="dicorms-unidades-list">
+                    {UNIDADES_COMUNES.map((u) => (
+                      <option key={u} value={u} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Proveedor Preferido</label>
+                  <input
+                    type="text"
+                    value={nuevoSkuModal.proveedor_pref}
+                    onChange={(e) => setNuevoSkuModal((prev) => ({ ...prev, proveedor_pref: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-400 uppercase block mb-1">Cód. Proveedor</label>
+                  <input
+                    type="text"
+                    value={nuevoSkuModal.sku_anterior}
+                    onChange={(e) => setNuevoSkuModal((prev) => ({ ...prev, sku_anterior: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-slate-200"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-800 bg-slate-950/60 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingNewSku}
+                onClick={() => setNuevoSkuModal(null)}
+                className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingNewSku || loadingNextSku}
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {savingNewSku ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>Crear SKU y Asignar</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </Modal>
   );
 }

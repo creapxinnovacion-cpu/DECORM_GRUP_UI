@@ -53,7 +53,7 @@ const PROVEEDORES_CARGA_IA = [
   { key: 'freund', nombre: 'Freund', label: 'Freund (Sin IVA)', incluyeIvaDefault: false },
   { key: 'didelco', nombre: 'Didelco', label: 'Didelco (Sin IVA)', incluyeIvaDefault: false },
   { key: 'lemus', nombre: 'Lemus', label: 'Lemus (Con IVA)', incluyeIvaDefault: true },
-  { key: 'santa_sofia', nombre: 'Ferretería Santa Sofía', label: 'Santa Sofía', incluyeIvaDefault: null },
+  { key: 'santa_sofia', nombre: 'Ferretería Santa Sofía', label: 'Santa Sofía (Con IVA)', incluyeIvaDefault: true },
 ];
 
 export function CotizacionesView({ onNavigateCompras }) {
