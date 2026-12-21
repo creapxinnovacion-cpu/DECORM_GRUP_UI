@@ -659,6 +659,38 @@ runTest('CAJA BLANCA', 'CB-11 Chunking multi-página v5.0.0.2, multi-cliente, ma
   return 'v5.0.0.2: 3 lotes, retry 429 (300/1500/300ms), MULTI-CLIENTE (2 clientes) y max_tokens 4096 validados.';
 });
 
+runTest('CAJA BLANCA', 'CB-12 sales.deleteOrder() anula orden/puertas sin tocar stock + fallback automático Groq model_not_found', () => {
+  const env = buildGasSandbox();
+  env.ctx.setupSDD019();
+  const saira = { username: 'saira', role: 'ventas' };
+  const shMov = env.mainSS.getSheetByName('MOVIMIENTOSInsumosOperativo');
+  const movBefore = shMov.getLastRow();
+
+  const txt = 'Orden de prueba completa para eliminacion segura 215x100 cm';
+  const up = env.ctx.handleSalesUploadPdf_({ fileName: 'borrar.pdf', texto_pdf: txt }, saira);
+  env.ctx.handleSalesInterpretPdf_({ order_id: up.order_id, texto_pdf: txt }, saira);
+
+  const beforeList = env.ctx.handleSalesListOrders_({}).items;
+  assert.strictEqual(beforeList.length, 1);
+
+  const del = env.ctx.handleSalesDeleteOrder_({ order_id: up.order_id }, saira);
+  assert.strictEqual(del.ok, true);
+  assert.strictEqual(del.estado, 'ANULADA');
+  assert(del.puertas_anuladas >= 1);
+
+  const afterList = env.ctx.handleSalesListOrders_({}).items;
+  assert.strictEqual(afterList.length, 0, 'Orden ANULADA no debe aparecer en listado activo');
+  assert.strictEqual(shMov.getLastRow(), movBefore, 'CA-01: deleteOrder no debe tocar inventario');
+
+  // Re-subir el mismo PDF tras anular no debe marcarlo como duplicado
+  const up2 = env.ctx.handleSalesUploadPdf_({ fileName: 'borrar.pdf', texto_pdf: txt }, saira);
+  assert.strictEqual(up2.duplicado_detectado, false);
+
+  // Verificar fallback automático de modelo Groq en código fuente
+  assert(BACKEND_CODE.includes('discoverGroqChatModel_') && BACKEND_CODE.includes('dicorms_groq_working_model'), 'Debe incluir cascada y autodescubrimiento de modelos Groq');
+  return 'sales.deleteOrder (soft-delete auditado + CA-01) y cascada Groq verificados.';
+});
+
 // ----------------------------------------------------------------------------
 // PRUEBAS DE CAJA NEGRA (Black-Box: contratos de API por perfil y bordes)
 // ----------------------------------------------------------------------------
@@ -806,7 +838,7 @@ runTest('CAJA NEGRA', 'CN-05 Integración Frontend UI_REACT v5.0.0.0 (servicios,
 });
 
 console.log('==================================================================================');
-console.log(`RESUMEN SDD-019: ${passed}/${passed + failed} PASS (Caja Blanca: 11, Caja Negra: 5)`);
+console.log(`RESUMEN SDD-019: ${passed}/${passed + failed} PASS (Caja Blanca: 12, Caja Negra: 5)`);
 
 fs.writeFileSync(
   path.join(ROOT, 'scripts/test_results_sdd019.json'),

@@ -92,6 +92,19 @@ export function useInterpretadorPDF() {
     }
   }, [loadOrders, loadOrderDetail]);
 
+  const deleteOrder = useCallback(async (orderId) => {
+    setBusy(true);
+    try {
+      const res = await ventasPdfApi.deleteOrder(orderId);
+      setExtraction({ extracciones: [], puertas: [], especificaciones: [] });
+      setPrices([]);
+      await loadOrders();
+      return res;
+    } finally {
+      setBusy(false);
+    }
+  }, [loadOrders]);
+
   return {
     orders,
     extraction,
@@ -105,5 +118,6 @@ export function useInterpretadorPDF() {
     correctField,
     savePrice,
     validateOrder,
+    deleteOrder,
   };
 }

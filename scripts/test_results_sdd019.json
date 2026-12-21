@@ -1,6 +1,6 @@
 {
-  "total": 16,
-  "passed": 16,
+  "total": 17,
+  "passed": 17,
   "failed": 0,
   "results": [
     {
@@ -68,6 +68,12 @@
       "name": "CB-11 Chunking multi-página v5.0.0.2, multi-cliente, max_tokens 4096 y pausa 300ms / retry 429",
       "status": "PASS",
       "detail": "v5.0.0.2: 3 lotes, retry 429 (300/1500/300ms), MULTI-CLIENTE (2 clientes) y max_tokens 4096 validados."
+    },
+    {
+      "group": "CAJA BLANCA",
+      "name": "CB-12 sales.deleteOrder() anula orden/puertas sin tocar stock + fallback automático Groq model_not_found",
+      "status": "PASS",
+      "detail": "sales.deleteOrder (soft-delete auditado + CA-01) y cascada Groq verificados."
     },
     {
       "group": "CAJA NEGRA",

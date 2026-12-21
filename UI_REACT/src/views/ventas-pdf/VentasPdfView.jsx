@@ -8,6 +8,7 @@ import {
   Sparkles,
   ShieldCheck,
   FileText,
+  Trash2,
 } from 'lucide-react';
 import { useInterpretadorPDF } from '../../hooks/useInterpretadorPDF';
 import { ventasPdfApi } from '../../services/ventasPdfApi';
@@ -29,6 +30,7 @@ export function VentasPdfView() {
     correctField,
     savePrice,
     validateOrder,
+    deleteOrder,
   } = useInterpretadorPDF();
 
   const fileInputRef = useRef(null);
@@ -133,13 +135,30 @@ export function VentasPdfView() {
     }
   };
 
+  const handleDeleteOrder = async (e, orderId) => {
+    e.stopPropagation();
+    if (!orderId || isWorking) return;
+    if (!window.confirm(`¿Quitar la orden ${orderId} de la lista? (Se marcará como ANULADA con trazabilidad).`)) {
+      return;
+    }
+    try {
+      await deleteOrder(orderId);
+      if (selectedOrderId === orderId) {
+        setSelectedOrderId('');
+      }
+      showToast(`✔ Orden ${orderId} quitada de la lista.`);
+    } catch (err) {
+      showToast(err?.message || `Error al quitar la orden ${orderId}.`, 'error');
+    }
+  };
+
   const isWorking = busy || Boolean(processStage);
 
   return (
     <div className="space-y-5">
       {toast && (
         <div
-          className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-xl shadow-2xl font-bold text-xs flex items-center gap-2 border max-w-md ${
+          className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-xl shadow-2xl font-bold text-xs flex items-start gap-2 border max-w-md max-h-48 overflow-y-auto ${
             toast.type === 'error'
               ? 'bg-rose-500 text-slate-950 border-rose-400'
               : toast.type === 'info'
@@ -259,28 +278,46 @@ export function VentasPdfView() {
             orders.map((o) => {
               const active = selectedOrder?.order_id === o.order_id;
               return (
-                <button
+                <div
                   key={o.order_id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setSelectedOrderId(o.order_id)}
-                  className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer shrink-0 ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedOrderId(o.order_id);
+                    }
+                  }}
+                  className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer shrink-0 flex items-start gap-2 ${
                     active
                       ? 'border-amber-500 bg-amber-500/15 text-slate-100'
                       : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700'
                   }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-black text-xs text-amber-400">
-                      {o.order_id}
-                    </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-950 text-slate-300">
-                      {o.num_puertas || 0} pta.
-                    </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-black text-xs text-amber-400">
+                        {o.order_id}
+                      </span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-950 text-slate-300">
+                        {o.num_puertas || 0} pta.
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-semibold truncate max-w-[160px] mt-0.5">
+                      {o.cliente || o.pdf_nombre || 'Orden PDF'}
+                    </div>
                   </div>
-                  <div className="text-[11px] font-semibold truncate max-w-[160px] mt-0.5">
-                    {o.cliente || o.pdf_nombre || 'Orden PDF'}
-                  </div>
-                </button>
+                  <button
+                    type="button"
+                    title={`Quitar orden ${o.order_id}`}
+                    disabled={isWorking}
+                    onClick={(e) => handleDeleteOrder(e, o.order_id)}
+                    className="p-1 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/15 transition cursor-pointer shrink-0 disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               );
             })
           )}

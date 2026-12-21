@@ -30,6 +30,8 @@ export const ventasPdfApi = {
     ),
   validateOrder: (order_id, requestId = generateRequestId()) =>
     apiRequest('sales.validateOrder', { order_id, requestId }, { requestId }),
+  deleteOrder: (order_id, requestId = generateRequestId()) =>
+    apiRequest('sales.deleteOrder', { order_id, requestId }, { requestId }),
   getDoorPrices: (order_id = '') =>
     apiRequest('sales.getDoorPrices', order_id ? { order_id } : {}),
   saveDoorPrice: ({ door_id, order_id, precio_venta, moneda = 'USD', notas_comerciales = '' }, requestId = generateRequestId()) =>

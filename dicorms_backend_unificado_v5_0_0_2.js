@@ -941,7 +941,7 @@ const ROLE_PERMISSIONS = {
   // SDD-019 v5.0.0.0: Roles nuevos
   ventas: [
     'auth.me', 'config.get', 'catalogo.list',
-    'sales.listOrders', 'sales.uploadPdf', 'sales.interpretPdf', 'sales.getExtraction',
+    'sales.listOrders', 'sales.uploadPdf', 'sales.interpretPdf', 'sales.getExtraction', 'sales.deleteOrder',
     'sales.correctExtraction', 'sales.validateOrder',
     'sales.getDoorPrices', 'sales.saveDoorPrice',
     'supervision.getReadme', 'supply.getConsolidatedMaterials',
@@ -1344,6 +1344,7 @@ function getRoutes_() {
 
     // --- NUEVAS RUTAS v5.0.0.0 (SDD-019: VENTAS PDF, SUPERVISIÓN IA Y BODEGA/GASTOS) ---
     'sales.listOrders': handleSalesListOrders_,
+    'sales.deleteOrder': handleSalesDeleteOrder_,
     'sales.uploadPdf': handleSalesUploadPdf_,
     'sales.interpretPdf': handleSalesInterpretPdf_,
     'sales.getExtraction': handleSalesGetExtraction_,
@@ -3840,9 +3841,41 @@ const HABILIDADES_INICIALES_CANONICAS = [
  * Proxy de inferencia hacia Groq Cloud API
  * Zero-Leak: La GROQ_API_KEY reside exclusivamente en Script Properties de Google Apps Script.
  */
+function discoverGroqChatModel_(apiKey) {
+  try {
+    const res = UrlFetchApp.fetch('https://api.groq.com/openai/v1/models', {
+      method: 'get',
+      headers: { Authorization: 'Bearer ' + apiKey },
+      muteHttpExceptions: true,
+    });
+    if (res.getResponseCode() !== 200) return '';
+    const body = JSON.parse(res.getContentText() || '{}');
+    const list = Array.isArray(body.data) ? body.data : [];
+    const usable = list
+      .map(function (m) { return String((m && m.id) || '').trim(); })
+      .filter(function (id) {
+        if (!id) return false;
+        const low = id.toLowerCase();
+        return low.indexOf('whisper') === -1 &&
+          low.indexOf('tts') === -1 &&
+          low.indexOf('guard') === -1 &&
+          low.indexOf('orpheus') === -1 &&
+          low.indexOf('playai') === -1 &&
+          low.indexOf('safeguard') === -1;
+      });
+    if (!usable.length) return '';
+    // Preferir modelos grandes de propósito general (70b / 120b / llama-4 / qwen / 8b)
+    const pref = usable.find(function (id) { return /llama-3\.3-70b|gpt-oss-120b|llama-4-maverick|llama-4-scout|qwen3-32b|gpt-oss-20b|llama-3\.1-8b/i.test(id); });
+    return pref || usable[0];
+  } catch (e) {
+    return '';
+  }
+}
+
 function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
   try {
-    const apiKey = PropertiesService.getScriptProperties().getProperty('GROQ_API_KEY');
+    const props = PropertiesService.getScriptProperties();
+    const apiKey = props.getProperty('GROQ_API_KEY');
     if (!apiKey) {
       return {
         ok: false,
@@ -3851,56 +3884,110 @@ function callGroqJson_(modelName, systemPrompt, userPrompt, temperature) {
       };
     }
 
-    // Mapeo seguro de modelos en Groq Cloud API
-    let model = 'llama-3.3-70b-versatile';
-    if (modelName === 'openai/gpt-oss-20b' || modelName === 'gpt-oss-20b') {
-      model = 'llama-3.3-70b-versatile'; // Inferencia de ultra-alta velocidad en Groq
-    } else if (modelName === 'openai/gpt-oss-120b' || modelName === 'gpt-oss-120b') {
-      model = 'llama-3.3-70b-versatile'; // Modelo profundo para auditorías
-    } else if (modelName) {
-      model = modelName;
-    }
+    const cache = CacheService.getScriptCache();
+    const overrideModel = String(props.getProperty('GROQ_MODEL') || '').trim();
+    const cachedModel = String(cache.get('dicorms_groq_working_model') || '').trim();
 
-    const payload = {
-      model: model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: typeof temperature === 'number' ? temperature : 0.1,
-      max_tokens: 4096,
-      response_format: { type: 'json_object' },
-    };
+    // Cascada de modelos activos en Groq (evita fallo total si la cuenta no tiene acceso a uno específico)
+    const rawCandidates = [
+      overrideModel,
+      cachedModel,
+      String(modelName || '').trim(),
+      'llama-3.3-70b-versatile',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'meta-llama/llama-4-scout-17b-16e-instruct',
+      'qwen/qwen3-32b',
+      'llama-3.1-8b-instant',
+    ];
+    const candidates = [];
+    rawCandidates.forEach(function (m) {
+      if (m && candidates.indexOf(m) === -1) candidates.push(m);
+    });
 
-    const options = {
-      method: 'post',
-      contentType: 'application/json',
-      headers: {
-        Authorization: 'Bearer ' + apiKey,
-      },
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true,
-    };
-
-    const response = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', options);
-    const code = response.getResponseCode();
-    const text = response.getContentText();
-
-    if (code !== 200) {
-      return {
-        ok: false,
-        error: 'GROQ_HTTP_ERROR_' + code,
-        message: text,
+    const tryModel = function (modelId) {
+      const payload = {
+        model: modelId,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: typeof temperature === 'number' ? temperature : 0.1,
+        max_tokens: 4096,
+        response_format: { type: 'json_object' },
       };
+
+      const options = {
+        method: 'post',
+        contentType: 'application/json',
+        headers: {
+          Authorization: 'Bearer ' + apiKey,
+        },
+        payload: JSON.stringify(payload),
+        muteHttpExceptions: true,
+      };
+
+      const response = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', options);
+      const code = response.getResponseCode();
+      const text = response.getContentText();
+      return { code: code, text: text, model: modelId };
+    };
+
+    const isModelUnavailable = function (code, text) {
+      if (code !== 400 && code !== 404) return false;
+      const t = String(text || '').toLowerCase();
+      return t.indexOf('model_not_found') !== -1 ||
+        t.indexOf('does not exist') !== -1 ||
+        t.indexOf('decommissioned') !== -1 ||
+        t.indexOf('not supported') !== -1;
+    };
+
+    let lastAttempt = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const attempt = tryModel(candidates[i]);
+      lastAttempt = attempt;
+      if (attempt.code === 200) {
+        cache.put('dicorms_groq_working_model', attempt.model, 21600);
+        const jsonRes = JSON.parse(attempt.text);
+        const rawContent = jsonRes && jsonRes.choices && jsonRes.choices[0] && jsonRes.choices[0].message
+          ? jsonRes.choices[0].message.content
+          : '{}';
+        const cleaned = String(rawContent || '{}').replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        const parsedData = JSON.parse(cleaned || '{}');
+        return { ok: true, data: parsedData, raw: rawContent, model: attempt.model };
+      }
+      if (!isModelUnavailable(attempt.code, attempt.text)) {
+        return {
+          ok: false,
+          error: 'GROQ_HTTP_ERROR_' + attempt.code,
+          message: attempt.text,
+          model: attempt.model,
+        };
+      }
     }
 
-    const jsonRes = JSON.parse(text);
-    const rawContent = jsonRes && jsonRes.choices && jsonRes.choices[0] && jsonRes.choices[0].message
-      ? jsonRes.choices[0].message.content
-      : '{}';
+    // Último recurso: autodescubrir un modelo chat disponible en la cuenta vía /openai/v1/models
+    const discovered = discoverGroqChatModel_(apiKey);
+    if (discovered && candidates.indexOf(discovered) === -1) {
+      const attempt = tryModel(discovered);
+      lastAttempt = attempt;
+      if (attempt.code === 200) {
+        cache.put('dicorms_groq_working_model', attempt.model, 21600);
+        const jsonRes = JSON.parse(attempt.text);
+        const rawContent = jsonRes && jsonRes.choices && jsonRes.choices[0] && jsonRes.choices[0].message
+          ? jsonRes.choices[0].message.content
+          : '{}';
+        const cleaned = String(rawContent || '{}').replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        const parsedData = JSON.parse(cleaned || '{}');
+        return { ok: true, data: parsedData, raw: rawContent, model: attempt.model };
+      }
+    }
 
-    const parsedData = JSON.parse(rawContent);
-    return { ok: true, data: parsedData, raw: rawContent };
+    return {
+      ok: false,
+      error: 'GROQ_HTTP_ERROR_' + (lastAttempt ? lastAttempt.code : 404),
+      message: (lastAttempt && lastAttempt.text) || 'Ningún modelo Groq disponible para esta API key. Configure GROQ_MODEL en Script Properties.',
+    };
   } catch (err) {
     return {
       ok: false,
@@ -11575,10 +11662,15 @@ function getVentasPreciosSpreadsheet_() {
 
 function handleSalesListOrders_(params) {
   const estadoFiltro = String((params && params.estado) || '').trim().toUpperCase();
+  const incluirAnuladas = Boolean(params && params.include_anulada) || estadoFiltro === 'ANULADA';
   const ordenes = readSheetRowsV5_('Ventas_Ordenes').filter(function (o) {
-    return !estadoFiltro || estadoFiltro === 'TODOS' || String(o.estado || '').toUpperCase() === estadoFiltro;
+    const est = String(o.estado || '').toUpperCase();
+    if (!incluirAnuladas && est === 'ANULADA') return false;
+    return !estadoFiltro || estadoFiltro === 'TODOS' || est === estadoFiltro;
   });
-  const puertas = readSheetRowsV5_('Ventas_Puertas');
+  const puertas = readSheetRowsV5_('Ventas_Puertas').filter(function (pt) {
+    return String(pt.estado || '').toUpperCase() !== 'ANULADA';
+  });
   const countByOrder = {};
   puertas.forEach(function (pt) {
     const k = String(pt.order_id || '');
@@ -11590,6 +11682,38 @@ function handleSalesListOrders_(params) {
     });
   }).reverse();
   return { ok: true, total: items.length, items: items };
+}
+
+function handleSalesDeleteOrder_(params, user) {
+  const orderId = String((params && params.order_id) || '').trim();
+  if (!orderId) throw appError_('VALIDATION', 'order_id es obligatorio para eliminar la orden.');
+
+  const ordenes = readSheetRowsV5_('Ventas_Ordenes');
+  const ord = ordenes.find(function (o) { return String(o.order_id) === orderId; });
+  if (!ord) throw appError_('NOT_FOUND', 'Orden no encontrada: ' + orderId);
+
+  const nowIso = new Date().toISOString();
+  updateRowObjectV5_('Ventas_Ordenes', ord._row, {
+    estado: 'ANULADA',
+    updated_at: nowIso,
+  });
+
+  // Marcar puertas hijas como ANULADA para no contaminar agenda de supervisión ni bodega (CA-01: 0 movimientos)
+  const puertas = readSheetRowsV5_('Ventas_Puertas');
+  let puertasAnuladas = 0;
+  puertas.forEach(function (pt) {
+    if (String(pt.order_id) === orderId && String(pt.estado || '').toUpperCase() !== 'ANULADA') {
+      updateRowObjectV5_('Ventas_Puertas', pt._row, {
+        estado: 'ANULADA',
+        updated_at: nowIso,
+      });
+      puertasAnuladas++;
+    }
+  });
+
+  logAuditoriaV5_(user, 'VENTAS_PDF', 'DELETE_ORDER', orderId, 'OK', { puertas_anuladas: puertasAnuladas });
+  touchVersion('ventas');
+  return { ok: true, order_id: orderId, estado: 'ANULADA', puertas_anuladas: puertasAnuladas };
 }
 
 function handleSalesUploadPdf_(params, user, requestId) {
@@ -11608,7 +11732,9 @@ function handleSalesUploadPdf_(params, user, requestId) {
 
   const pdfSha = sha256_(base64Data || (fileName + '|' + textoPdf));
   const ordenesExistentes = readSheetRowsV5_('Ventas_Ordenes');
-  const dup = ordenesExistentes.find(function (o) { return String(o.pdf_sha256 || '') === pdfSha; });
+  const dup = ordenesExistentes.find(function (o) {
+    return String(o.estado || '').toUpperCase() !== 'ANULADA' && String(o.pdf_sha256 || '') === pdfSha;
+  });
 
   // Drive es OPCIONAL: si no se configura VENTAS_PDF_FOLDER_ID, solo se registran los datos en Sheets
   const folderId = PropertiesService.getScriptProperties().getProperty('VENTAS_PDF_FOLDER_ID');
@@ -11726,7 +11852,8 @@ function handleSalesInterpretPdf_(params, user, requestId) {
   const todasPuertas = [];
   const erroresChunks = [];
 
-  chunks.forEach(function (chunkText, cIdx) {
+  for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+    const chunkText = chunks[cIdx];
     // Pausa corta entre lotes para evitar HTTP 429 (rate limit de Groq) en PDFs extensos (~12 lotes)
     if (cIdx > 0 && typeof Utilities !== 'undefined' && typeof Utilities.sleep === 'function') {
       Utilities.sleep(300);
@@ -11740,8 +11867,19 @@ function handleSalesInterpretPdf_(params, user, requestId) {
       groqRes = callGroqJson_('openai/gpt-oss-120b', systemPrompt, promptUsuario, 0.05);
     }
     if (!groqRes.ok) {
-      erroresChunks.push('Lote ' + (cIdx + 1) + ': ' + (groqRes.message || groqRes.error || 'Error Groq'));
-      return;
+      const errCode = String(groqRes.error || '');
+      const errMsg = String(groqRes.message || errCode || 'Error Groq');
+      erroresChunks.push('Lote ' + (cIdx + 1) + ': ' + errMsg);
+      // Cortar temprano ante error fatal de cuenta/modelo/autenticación para no repetir N veces
+      if (
+        errCode === 'NO_GROQ_KEY' ||
+        errCode === 'GROQ_HTTP_ERROR_401' ||
+        errCode === 'GROQ_HTTP_ERROR_404' ||
+        errMsg.toLowerCase().indexOf('model_not_found') !== -1
+      ) {
+        break;
+      }
+      continue;
     }
     const d = groqRes.data || {};
     const arr = Array.isArray(d.puertas) ? d.puertas : [];
@@ -11752,7 +11890,7 @@ function handleSalesInterpretPdf_(params, user, requestId) {
       if (!pt.pagina_fuente) pt.pagina_fuente = cIdx + 1;
       todasPuertas.push(pt);
     });
-  });
+  }
 
   if (todasPuertas.length === 0) {
     throw appError_(
