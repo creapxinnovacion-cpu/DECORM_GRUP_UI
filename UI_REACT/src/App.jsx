@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { canAccessTab, getDefaultTabForUser } from './config/accessControl';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { LoginModal } from './components/LoginModal';
@@ -44,8 +45,8 @@ const DESKTOP_RECOMMENDED_TABS = new Set([
 ]);
 
 function MainLayout() {
-  const { sessionExpired, clearSessionExpired } = useAuth();
-  const [activeTab, setActiveTab] = useState('movimientos'); // Acceso por defecto al taller
+  const { user, sessionExpired, clearSessionExpired } = useAuth();
+  const [activeTab, setActiveTab] = useState(() => getDefaultTabForUser(user));
   const [reqMetalesPuertaSku, setReqMetalesPuertaSku] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -53,6 +54,25 @@ function MainLayout() {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showQuickStock, setShowQuickStock] = useState(false);
   const [showMoreMobile, setShowMoreMobile] = useState(false);
+
+  // Redirigir automáticamente a la vista permitida cuando cambia el usuario o intenta abrir una vista restringida
+  useEffect(() => {
+    if (!canAccessTab(user, activeTab)) {
+      setActiveTab(getDefaultTabForUser(user));
+    }
+  }, [user, activeTab]);
+
+  const navigateSafe = (tab) => {
+    if (tab === 'login') {
+      setShowLoginModal(true);
+      return;
+    }
+    if (canAccessTab(user, tab)) {
+      setActiveTab(tab);
+    } else {
+      setActiveTab(getDefaultTabForUser(user));
+    }
+  };
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -67,13 +87,7 @@ function MainLayout() {
       {/* 1. Barra Lateral (Escritorio y Tablet) + Barra Inferior (Móvil) */}
       <Sidebar
         activeTab={activeTab}
-        setActiveTab={(tab) => {
-          if (tab === 'login') {
-            setShowLoginModal(true);
-          } else {
-            setActiveTab(tab);
-          }
-        }}
+        setActiveTab={navigateSafe}
         onRefresh={handleRefresh}
         refreshing={refreshing}
         onOpenPasswordModal={() => setShowPasswordModal(true)}
@@ -106,45 +120,45 @@ function MainLayout() {
               <span>Vista recomendada para escritorio — lectura habilitada en móvil.</span>
             </div>
           )}
-          {activeTab === 'movimientos' && <MovimientosView />}
-          {activeTab === 'instaladores' && <InstaladoresView />}
-          {activeTab === 'puertas' && (
+          {activeTab === 'movimientos' && canAccessTab(user, 'movimientos') && <MovimientosView />}
+          {activeTab === 'instaladores' && canAccessTab(user, 'instaladores') && <InstaladoresView />}
+          {activeTab === 'puertas' && canAccessTab(user, 'puertas') && (
             <PuertasView
               onOpenReqMetales={(skuPuerta) => {
                 setReqMetalesPuertaSku(skuPuerta || '');
-                setActiveTab('req-metales');
+                navigateSafe('req-metales');
               }}
             />
           )}
-          {activeTab === 'req-metales' && (
+          {activeTab === 'req-metales' && canAccessTab(user, 'req-metales') && (
             <ReqMetalesView initialPuertaSku={reqMetalesPuertaSku} />
           )}
-          {activeTab === 'listas-materiales' && <ListasMaterialesView />}
-          {activeTab === 'forecast' && (
-            <ForecastModuleView onNavigateRoot={(tab) => setActiveTab(tab)} />
+          {activeTab === 'listas-materiales' && canAccessTab(user, 'listas-materiales') && <ListasMaterialesView />}
+          {activeTab === 'forecast' && canAccessTab(user, 'forecast') && (
+            <ForecastModuleView onNavigateRoot={navigateSafe} />
           )}
-          {activeTab === 'solicitudes' && (
-            <SolicitudesView onNavigateTab={(tab) => setActiveTab(tab)} />
+          {activeTab === 'solicitudes' && canAccessTab(user, 'solicitudes') && (
+            <SolicitudesView onNavigateTab={navigateSafe} />
           )}
-          {activeTab === 'cotizaciones' && (
-            <CotizacionesView onNavigateCompras={() => setActiveTab('compras')} />
+          {activeTab === 'cotizaciones' && canAccessTab(user, 'cotizaciones') && (
+            <CotizacionesView onNavigateCompras={() => navigateSafe('compras')} />
           )}
-          {activeTab === 'compras' && <ComprasView />}
-          {activeTab === 'catalogo' && <CatalogoView />}
-          {activeTab === 'dashboard' && (
-            <DashboardView onNavigateTab={(tab) => setActiveTab(tab)} />
+          {activeTab === 'compras' && canAccessTab(user, 'compras') && <ComprasView />}
+          {activeTab === 'catalogo' && canAccessTab(user, 'catalogo') && <CatalogoView />}
+          {activeTab === 'dashboard' && canAccessTab(user, 'dashboard') && (
+            <DashboardView onNavigateTab={navigateSafe} />
           )}
-          {activeTab === 'conciliacion' && <ConciliacionView />}
-          {activeTab === 'prestamos' && <PrestamosView />}
-          {activeTab === 'aprendizaje-ia' && <AprendizajeIaView />}
-          {activeTab === 'politicas' && <PoliticaSkuView />}
-          {activeTab === 'control-error' && <ControlErrorView />}
-          {activeTab === 'validar-bom' && <BomValidadorView />}
-          {activeTab === 'metales-precios' && <MetalesPreciosView />}
-          {activeTab === 'reglas-aprendidas' && <ReglasAprendidasView />}
-          {activeTab === 'ventas-pdf' && <VentasPdfView />}
-          {activeTab === 'supervision-ia' && <SupervisorAgendaView />}
-          {activeTab === 'bodega-propuestas' && <BodegaComprasV5View />}
+          {activeTab === 'conciliacion' && canAccessTab(user, 'conciliacion') && <ConciliacionView />}
+          {activeTab === 'prestamos' && canAccessTab(user, 'prestamos') && <PrestamosView />}
+          {activeTab === 'aprendizaje-ia' && canAccessTab(user, 'aprendizaje-ia') && <AprendizajeIaView />}
+          {activeTab === 'politicas' && canAccessTab(user, 'politicas') && <PoliticaSkuView />}
+          {activeTab === 'control-error' && canAccessTab(user, 'control-error') && <ControlErrorView />}
+          {activeTab === 'validar-bom' && canAccessTab(user, 'validar-bom') && <BomValidadorView />}
+          {activeTab === 'metales-precios' && canAccessTab(user, 'metales-precios') && <MetalesPreciosView />}
+          {activeTab === 'reglas-aprendidas' && canAccessTab(user, 'reglas-aprendidas') && <ReglasAprendidasView />}
+          {activeTab === 'ventas-pdf' && canAccessTab(user, 'ventas-pdf') && <VentasPdfView />}
+          {activeTab === 'supervision-ia' && canAccessTab(user, 'supervision-ia') && <SupervisorAgendaView />}
+          {activeTab === 'bodega-propuestas' && canAccessTab(user, 'bodega-propuestas') && <BodegaComprasV5View />}
         </main>
       </div>
 

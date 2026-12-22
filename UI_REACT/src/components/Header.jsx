@@ -28,6 +28,7 @@ import {
   Menu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { isCristianUser, canUseQuickStockSearch } from '../config/accessControl';
 
 const MODULE_META = {
   dashboard: {
@@ -155,10 +156,8 @@ export function Header({
   const meta = MODULE_META[activeTab] || MODULE_META.dashboard;
   const Icon = meta.icon;
 
-  const esCristian = user && (
-    user.username?.toLowerCase() === 'cristian' ||
-    user.nombre?.toLowerCase().includes('cristian')
-  );
+  const esCristian = isCristianUser(user);
+  const puedeBuscarStock = canUseQuickStockSearch(user);
 
   return (
     <header className="h-14 bg-slate-900/90 backdrop-blur-md border-b border-slate-800 shrink-0 px-3 sm:px-6 flex items-center justify-between gap-2 z-20 select-none">
@@ -185,16 +184,18 @@ export function Header({
 
       {/* Controles del lado derecho */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-        {/* Lupa: Consulta Rápida de Stock (Móvil < 768px) */}
-        <button
-          type="button"
-          onClick={onOpenQuickStock}
-          title="Consulta Rápida de Stock"
-          aria-label="Consulta Rápida de Stock"
-          className="md:hidden flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/35 cursor-pointer"
-        >
-          <Search className="w-4 h-4" />
-        </button>
+        {/* Lupa: Consulta Rápida de Stock (Móvil < 768px, solo si tiene acceso a Catálogo) */}
+        {puedeBuscarStock && (
+          <button
+            type="button"
+            onClick={onOpenQuickStock}
+            title="Consulta Rápida de Stock"
+            aria-label="Consulta Rápida de Stock"
+            className="md:hidden flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/35 cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        )}
 
         {/* Botón de Sincronización Rápida */}
         <button

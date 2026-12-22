@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { api, aprendizajeDiarioApi } from '../services/api';
+import { canAccessTab, isCristianUser } from '../config/accessControl';
 
 export function Sidebar({
   activeTab,
@@ -49,37 +50,44 @@ export function Sidebar({
   const isMoreOpen = setShowMoreMobile ? showMoreMobile : internalShowMore;
   const setMoreOpen = setShowMoreMobile || setInternalShowMore;
 
-  const esCristian = user && (
-    user.username?.toLowerCase() === 'cristian' ||
-    user.nombre?.toLowerCase().includes('cristian')
-  );
+  const esCristian = isCristianUser(user);
+  const puedeVerAlertasForecast = canAccessTab(user, 'forecast');
+  const puedeVerAprendizajeIa = canAccessTab(user, 'aprendizaje-ia');
 
-  // Obtener conteo de alertas críticas de abastecimiento y preguntas IA pendientes (SDD-018)
+  // Obtener conteo de alertas críticas solo si el usuario tiene acceso a esos módulos
   useEffect(() => {
     let isMounted = true;
-    api
-      .getForecastAlerts({ niveles: ['ROJO'] })
-      .then((res) => {
-        if (isMounted && res?.resumen?.rojo !== undefined) {
-          setCriticalCount(res.resumen.rojo);
-        }
-      })
-      .catch(() => {});
-    aprendizajeDiarioApi
-      .list({ estado: 'PENDIENTE' })
-      .then((res) => {
-        if (isMounted && res?.pendientes !== undefined) {
-          setPendingAprendizajeCount(Number(res.pendientes || 0));
-        }
-      })
-      .catch(() => {});
+    if (puedeVerAlertasForecast) {
+      api
+        .getForecastAlerts({ niveles: ['ROJO'] })
+        .then((res) => {
+          if (isMounted && res?.resumen?.rojo !== undefined) {
+            setCriticalCount(res.resumen.rojo);
+          }
+        })
+        .catch(() => {});
+    } else {
+      setCriticalCount(0);
+    }
+    if (puedeVerAprendizajeIa) {
+      aprendizajeDiarioApi
+        .list({ estado: 'PENDIENTE' })
+        .then((res) => {
+          if (isMounted && res?.pendientes !== undefined) {
+            setPendingAprendizajeCount(Number(res.pendientes || 0));
+          }
+        })
+        .catch(() => {});
+    } else {
+      setPendingAprendizajeCount(0);
+    }
     return () => {
       isMounted = false;
     };
-  }, [refreshing]);
+  }, [refreshing, puedeVerAlertasForecast, puedeVerAprendizajeIa]);
 
   // Secciones de trabajo según SDD v3.1
-  const groups = [
+  const rawGroups = [
     {
       title: 'OPERAR',
       items: [
@@ -124,21 +132,29 @@ export function Sidebar({
     {
       title: 'CONTROL DE COMPRAS',
       items: [
-        { id: 'politicas', label: 'Políticas SKU (A/B)', shortLabel: 'Políticas', icon: ShieldCheck, roles: ['admin', 'compras', 'bodega', 'lectura'] },
-        { id: 'control-error', label: 'Control de Error', shortLabel: 'Control Err', icon: AlertTriangle, roles: ['admin', 'compras', 'bodega', 'lectura'] },
-        { id: 'validar-bom', label: 'Validar Receta BOM', shortLabel: 'Val. BOM', icon: Layers, roles: ['admin', 'compras', 'bodega', 'taller', 'lectura'] },
-        { id: 'metales-precios', label: 'Precios Metales', shortLabel: 'Metales', icon: TrendingDown, roles: ['admin', 'compras', 'bodega', 'lectura'] },
-        { id: 'reglas-aprendidas', label: 'Guardián y Reglas IA', shortLabel: 'Reglas IA', icon: Brain, roles: ['admin', 'compras', 'bodega', 'lectura'] },
-        { id: 'ventas-pdf', label: 'Ventas PDF', shortLabel: 'Ventas PDF', icon: FileUp, roles: ['admin', 'ventas'] },
-        { id: 'supervision-ia', label: 'Supervisión IA', shortLabel: 'Supervisión', icon: Sparkles, roles: ['admin', 'supervisor'] },
-        { id: 'bodega-propuestas', label: 'Bodega y Propuestas', shortLabel: 'Propuestas', icon: Briefcase, roles: ['admin', 'compras', 'bodega'] },
-      ].filter((it) => !it.roles || !user || !user.role || it.roles.includes(user.role)),
+        { id: 'politicas', label: 'Políticas SKU (A/B)', shortLabel: 'Políticas', icon: ShieldCheck },
+        { id: 'control-error', label: 'Control de Error', shortLabel: 'Control Err', icon: AlertTriangle },
+        { id: 'validar-bom', label: 'Validar Receta BOM', shortLabel: 'Val. BOM', icon: Layers },
+        { id: 'metales-precios', label: 'Precios Metales', shortLabel: 'Metales', icon: TrendingDown },
+        { id: 'reglas-aprendidas', label: 'Guardián y Reglas IA', shortLabel: 'Reglas IA', icon: Brain },
+        { id: 'ventas-pdf', label: 'Ventas PDF', shortLabel: 'Ventas PDF', icon: FileUp },
+        { id: 'supervision-ia', label: 'Supervisión IA', shortLabel: 'Supervisión', icon: Sparkles },
+        { id: 'bodega-propuestas', label: 'Bodega y Propuestas', shortLabel: 'Propuestas', icon: Briefcase },
+      ],
     },
   ];
 
-  // 5 accesos principales fijos para móvil (< 768px)
+  // Filtrar estrictamente por permisos del usuario (solo Cristian ve todo)
+  const groups = rawGroups
+    .map((grp) => ({
+      ...grp,
+      items: grp.items.filter((it) => canAccessTab(user, it.id)),
+    }))
+    .filter((grp) => grp.items.length > 0);
+
+  // Accesos principales fijos para móvil (< 768px), filtrados por usuario
   const alertasIaBadge = criticalCount + pendingAprendizajeCount;
-  const mobilePrimaryItems = [
+  const allMobileCandidates = [
     { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight },
     { id: 'puertas', label: 'Puertas', icon: DoorOpen },
     { id: 'listas-materiales', label: 'Listas', icon: FileDown },
@@ -149,7 +165,14 @@ export function Sidebar({
       icon: Lightbulb,
       badge: alertasIaBadge > 0 ? alertasIaBadge : null,
     },
-  ];
+  ].filter((it) => canAccessTab(user, it.id));
+
+  // Si el usuario tiene vistas exclusivas (ej. Saira/Daniela -> Ventas PDF, Enmanuel -> Supervisión IA),
+  // mostrar sus vistas permitidas directamente en la barra inferior móvil
+  const mobilePrimaryItems =
+    allMobileCandidates.length > 0
+      ? allMobileCandidates
+      : groups.flatMap((g) => g.items).slice(0, 5);
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
